@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
-import { db, EQUIPMENT, MUSCLES, type Exercise } from '../db';
-import { abbr, fmtW, isBw, sessionsFor, target } from '../logic';
+import { db, MUSCLES, type Exercise } from '../db';
+import { abbr, exMeta, fmtW, isBw, musclesOf, sessionsFor, target } from '../logic';
 import { nav } from '../router';
 import { Chip, Icon, ICONS, TopBar } from '../components/ui';
 
@@ -14,7 +14,7 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
   const [creating, setCreating] = useState(false);
   const pick = !!onPick;
   const list = data.exercises
-    .filter((e) => (filt === 'Wszystkie' || e.muscle === filt) && e.name.toLowerCase().includes(q.toLowerCase()))
+    .filter((e) => (filt === 'Wszystkie' || musclesOf(e).includes(filt)) && e.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
 
   const currentWeight = (e: Exercise) => {
@@ -24,7 +24,7 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
     return fmtW(t.weight, isBw(e)) + ' × ' + t.reps;
   };
 
-  if (creating) return <NewExercise initialName={q} onDone={(e) => { setCreating(false); if (e && onPick) onPick(e); }} />;
+  if (creating) return <NewExercise data={data} initialName={q} onDone={(e) => { setCreating(false); if (e && onPick) onPick(e); }} />;
 
   return (
     <div className="page">
@@ -50,7 +50,7 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
               <span className="abbr">{abbr(e.name)}</span>
               <span className="col grow">
                 <span className="strong">{e.name}</span>
-                <span className="muted small">{e.muscle} · {e.equipment}</span>
+                <span className="muted small">{exMeta(e)}</span>
               </span>
               <span className={'small strong ' + (pick && !added ? 'accent' : 'muted')}>{pick ? (added ? 'W planie' : '+ Dodaj') : currentWeight(e)}</span>
             </button>
@@ -67,32 +67,58 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
   );
 }
 
-export function NewExercise({ initialName = '', onDone }: { initialName?: string; onDone: (e: Exercise | null) => void }) {
-  const [name, setName] = useState(initialName);
-  const [muscle, setMuscle] = useState('Klatka');
-  const [eq, setEq] = useState('Sztanga');
+/** Nowe ćwiczenie albo edycja istniejącego: kilka partii, sprzęt z listy lub własny. */
+export function NewExercise({ data, initialName = '', exercise, onDone }: { data: AllData; initialName?: string; exercise?: Exercise; onDone: (e: Exercise | null) => void }) {
+  const [name, setName] = useState(exercise?.name ?? initialName);
+  const [muscles, setMuscles] = useState<string[]>(exercise ? musclesOf(exercise) : ['Klatka']);
+  const [eq, setEq] = useState(exercise?.equipment ?? 'Sztanga');
+  const [newEq, setNewEq] = useState('');
+  const [newMuscle, setNewMuscle] = useState('');
+  const allMuscles = [...new Set([...MUSCLES, ...data.exercises.flatMap((e) => musclesOf(e)), ...muscles])];
+  const toggleMuscle = (m: string) => setMuscles(muscles.includes(m) ? muscles.filter((x) => x !== m) : [...muscles, m]);
+  const addEq = async () => {
+    const n = newEq.trim();
+    if (!n) return;
+    if (!data.equipment.some((x) => x.toLowerCase() === n.toLowerCase())) await db.equipment.add({ name: n } as never);
+    setEq(data.equipment.find((x) => x.toLowerCase() === n.toLowerCase()) ?? n);
+    setNewEq('');
+  };
   const save = async () => {
-    if (!name.trim()) return;
-    const id = (await db.exercises.add({ name: name.trim(), muscle, equipment: eq, custom: true } as Exercise)) as number;
-    onDone({ id, name: name.trim(), muscle, equipment: eq, custom: true });
+    if (!name.trim() || !muscles.length) return;
+    const row = { name: name.trim(), muscle: muscles[0], muscles, equipment: eq };
+    if (exercise) {
+      await db.exercises.update(exercise.id, row);
+      onDone({ ...exercise, ...row });
+    } else {
+      const id = (await db.exercises.add({ ...row, custom: true } as Exercise)) as number;
+      onDone({ id, ...row, custom: true });
+    }
   };
   return (
     <div className="page">
-      <TopBar title="Nowe ćwiczenie" onBack={() => onDone(null)} />
+      <TopBar title={exercise ? 'Edytuj ćwiczenie' : 'Nowe ćwiczenie'} onBack={() => onDone(null)} />
       <label className="field">
         <span className="label">Nazwa ćwiczenia</span>
-        <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!exercise} />
       </label>
       <div className="field">
-        <span className="label">Partia mięśniowa</span>
-        <div className="chips wrap">{MUSCLES.map((m) => <Chip key={m} active={m === muscle} onClick={() => setMuscle(m)}>{m}</Chip>)}</div>
+        <span className="label">Partie mięśniowe (możesz zaznaczyć kilka, pierwsza to główna)</span>
+        <div className="chips wrap">{allMuscles.map((m) => <Chip key={m} active={muscles.includes(m)} onClick={() => toggleMuscle(m)}>{muscles[0] === m ? '★ ' : ''}{m}</Chip>)}</div>
+        <div className="row gap">
+          <input className="input grow" placeholder="Inna partia" value={newMuscle} onChange={(e) => setNewMuscle(e.target.value)} aria-label="Nowa partia" />
+          <button className="btn ghost" disabled={!newMuscle.trim()} onClick={() => { const m = newMuscle.trim(); if (!muscles.includes(m)) setMuscles([...muscles, m]); setNewMuscle(''); }}>+ Dodaj</button>
+        </div>
       </div>
       <div className="field">
         <span className="label">Sprzęt</span>
-        <div className="chips wrap">{EQUIPMENT.map((m) => <Chip key={m} active={m === eq} onClick={() => setEq(m)}>{m}</Chip>)}</div>
+        <div className="chips wrap">{data.equipment.map((m) => <Chip key={m} active={m === eq} onClick={() => setEq(m)}>{m}</Chip>)}</div>
+        <div className="row gap">
+          <input className="input grow" placeholder="Własny sprzęt (np. Kettlebell, Gumy)" value={newEq} onChange={(e) => setNewEq(e.target.value)} aria-label="Nowy sprzęt" />
+          <button className="btn ghost" disabled={!newEq.trim()} onClick={addEq}>+ Dodaj</button>
+        </div>
       </div>
       <p className="note">Biblioteka trzyma tylko opis ćwiczenia. Serie, ciężar startowy i progresję ustawiasz osobno w każdym planie, do którego je dodasz.</p>
-      <div className="sticky-foot"><button className="btn primary block" disabled={!name.trim()} onClick={save}>Zapisz ćwiczenie</button></div>
+      <div className="sticky-foot"><button className="btn primary block" disabled={!name.trim() || !muscles.length} onClick={save}>{exercise ? 'Zapisz zmiany' : 'Zapisz ćwiczenie'}</button></div>
     </div>
   );
 }

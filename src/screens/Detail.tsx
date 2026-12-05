@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
-import { pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, ruleTxt, sessionsFor, target, toDate, FREQ_TXT } from '../logic';
+import { exMeta, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, ruleTxt, sessionsFor, target, toDate, FREQ_TXT } from '../logic';
 import { nav } from '../router';
-import { Bars, Chip, TopBar } from '../components/ui';
+import { Bars, Chip, Icon, ICONS, TopBar } from '../components/ui';
+import { NewExercise } from './Library';
 
 /** Szczegóły ćwiczenia: ciężar na dziś, progresja w planie, wykres i historia. */
 export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { data: AllData; exerciseId: number; planItemId?: number; compact?: boolean }) {
@@ -85,14 +86,14 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
             const prev = hist[i + 1];
             const diff = prev ? h.weight - prev.weight : null;
             const rdiff = prev ? h.reps - prev.reps : 0;
-            const note = data.wMap.get(h.workoutId)?.exNotes?.[pi.id];
+            const note = resultTxt(h.result);
             const up = (diff ?? 0) > 0 || (diff === 0 && rdiff > 0);
             return (
               <div className="hist-row" key={h.workoutId}>
                 <span className="muted">{fmtD(h.date, true)}</span>
                 <span className="strong">{h.setsDone}/{h.setsTotal} × {h.reps} @ {fmtW(h.weight, bw)}</span>
                 <span className={'small strong right ' + (up ? 'accent' : 'muted')}>{diff === null ? 'start' : diff > 0 ? '+' + num(diff) + ' kg' : diff < 0 ? num(diff) + ' kg' : rdiff > 0 ? '+' + rdiff + ' powt.' : rdiff < 0 ? rdiff + ' powt.' : 'bez zmian'}</span>
-                {note && <span className="muted small hist-note">{note}</span>}
+                {note && <span className={'small hist-note ' + (h.result?.full === false || h.result?.feel === 'fail' ? 'warn' : 'muted')}>{note}</span>}
               </div>
             );
           })}
@@ -105,9 +106,12 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
 
 export default function Detail({ data, exerciseId }: { data: AllData; exerciseId: number }) {
   const e = data.exMap.get(exerciseId);
+  const [editing, setEditing] = useState(false);
+  if (editing && e) return <NewExercise data={data} exercise={e} onDone={() => setEditing(false)} />;
   return (
     <div className="page">
-      <TopBar title={e?.name ?? 'Ćwiczenie'} sub={e ? e.muscle + ' · ' + e.equipment : ''} backTo="library" />
+      <TopBar title={e?.name ?? 'Ćwiczenie'} sub={exMeta(e)} backTo="library"
+        right={e && <button className="icon-btn" aria-label="Edytuj ćwiczenie" onClick={() => setEditing(true)}><Icon d={ICONS.edit} /></button>} />
       <ExerciseDetailBody data={data} exerciseId={exerciseId} />
     </div>
   );

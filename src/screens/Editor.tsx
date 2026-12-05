@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { deletePlan, savePlan, type DraftItem } from '../actions';
 import type { AllData } from '../data';
 import type { Exercise, Freq, ProgMode } from '../db';
-import { FREQ_OPTIONS, MODE_OPTIONS, STEPS, fmtD, fmtW, isBw, num, parseNum, ruleTxt, todayStr } from '../logic';
+import { exMeta, FREQ_OPTIONS, MODE_OPTIONS, STEPS, fmtD, fmtW, isBw, num, parseNum, ruleTxt, todayStr } from '../logic';
 import { back, nav } from '../router';
 import { defaultRest } from '../timer';
 import { Chip, Icon, ICONS, Stepper, TopBar } from '../components/ui';
@@ -110,7 +110,7 @@ function PlanItemForm({ data, ctx, form, isNew, onBack, onSave }: {
       <TopBar title="Ustawienia w planie" sub={ctx} onBack={onBack} />
       <div className="card pad col">
         <span className="strong big">{e?.name}</span>
-        <span className="muted small">{e?.muscle} · {e?.equipment}</span>
+        <span className="muted small">{exMeta(e)}</span>
       </div>
       <div className="two">
         <Stepper label="Serie" value={f.sets} onChange={(v) => set({ sets: v })} />

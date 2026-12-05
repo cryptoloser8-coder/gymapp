@@ -1,6 +1,6 @@
 import type { AllData } from '../data';
 import { db } from '../db';
-import { duration, fmtDay, fmtW, isBw, num } from '../logic';
+import { duration, fmtDay, fmtW, isBw, num, resultTxt } from '../logic';
 import { nav } from '../router';
 import { Icon, ICONS, TopBar } from '../components/ui';
 
@@ -36,7 +36,7 @@ export default function WorkoutView({ data, workoutId }: { data: AllData; workou
             <button key={arr[0].planItemId} className="list-row" onClick={() => nav('exercise/' + arr[0].exerciseId)}>
               <span className="col grow">
                 <span className="strong">{e?.name}</span>
-                {w.exNotes?.[arr[0].planItemId] && <span className="small">Notatka: {w.exNotes[arr[0].planItemId]}</span>}
+                {w.exResults?.[arr[0].planItemId] && <span className={'small ' + (w.exResults[arr[0].planItemId].full === false ? 'warn' : '')}>{resultTxt(w.exResults[arr[0].planItemId])}</span>}
                 <span className="muted small">{arr.map((s) => (s.done ? '' : '✗ ') + (isBw(e) && !s.weight ? 'MC' : fmtW(s.weight, isBw(e)).replace(' kg', '')) + '×' + s.reps).join(' · ')}</span>
               </span>
             </button>

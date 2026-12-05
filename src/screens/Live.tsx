@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { discardWorkout, finishWorkout } from '../actions';
 import type { AllData } from '../data';
-import { db, type WorkoutSet } from '../db';
-import { clock, fmtW, isBw, num, parseNum, ruleTxt } from '../logic';
+import { db, type ExerciseResult, type Workout, type WorkoutSet } from '../db';
+import { clock, FEEL_OPTIONS, fmtW, isBw, num, parseNum, resultTxt, ruleTxt } from '../logic';
+import { Chip } from '../components/ui';
 import { nav } from '../router';
 import { defaultRest, useRestTimer } from '../timer';
 import { Icon, ICONS, TopBar } from '../components/ui';
@@ -14,6 +15,7 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
   const [now, setNow] = useState(Date.now());
   const [sel, setSel] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [resOpen, setResOpen] = useState<number | null>(null);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
 
   if (!w) return <div className="page"><TopBar title="Trening nie istnieje" backTo="" /></div>;
@@ -31,6 +33,8 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
     const done = !s.done;
     await db.sets.update(s.id, { done, doneAt: done ? new Date().toISOString() : null });
     if (done) {
+      const rest = sets.filter((x) => x.planItemId === s.planItemId && x.id !== s.id && !x.done);
+      if (!rest.length && !w.exResults?.[s.planItemId]) setResOpen(s.planItemId); // ostatnia seria: zapytaj, jak poszło
       const pi = data.planItems.find((p) => p.id === s.planItemId);
       timer.start(pi?.restSec ?? defaultRest(), data.exMap.get(s.exerciseId)?.name.split(' ').slice(0, 2).join(' '));
     }
@@ -66,8 +70,17 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
                 </button>
               ))}
             </div>
-            <NoteField key={'n' + pid} value={w.exNotes?.[pid] ?? ''} placeholder="Notatka do tego ćwiczenia dziś (np. bolał bark)" small
-              onSave={(v) => db.workouts.update(w.id, { exNotes: { ...(w.exNotes ?? {}), [pid]: v } })} />
+            {resOpen === pid ? (
+              <ResultPanel w={w} pid={pid} sets={arr} onClose={() => setResOpen(null)} />
+            ) : w.exResults?.[pid] ? (
+              <button className="result-line" onClick={() => setResOpen(pid)}>
+                <span className={w.exResults[pid].full === false || w.exResults[pid].feel === 'fail' ? 'warn' : 'accent'}>✓</span>
+                <span className="grow">{resultTxt(w.exResults[pid]) || 'Podsumowane'}</span>
+                <span className="muted">Zmień</span>
+              </button>
+            ) : arr.some((x) => x.done) ? (
+              <button className="link small ex-note-add" onClick={() => setResOpen(pid)}>{arr.every((x) => x.done) ? 'Podsumuj ćwiczenie: jak poszło?' : 'Zakończ ćwiczenie i podsumuj'}</button>
+            ) : null}
           </div>
         );
       })}
@@ -75,7 +88,7 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
         <span className="strong">Notatka do treningu</span>
         <NoteField value={w.note ?? ''} placeholder="Jak poszło, samopoczucie, sen…" onSave={(v) => db.workouts.update(w.id, { note: v })} open />
       </div>
-      <p className="note">Dotknij serii, aby ją odhaczyć: stoper przerwy włączy się sam. Ołówek przy ciężarze zmienia ciężar i powtórzenia.</p>
+      <p className="note">Dotknij serii, aby ją odhaczyć: stoper przerwy włączy się sam. Po ostatniej serii zapytam, jak poszło ćwiczenie. Ołówek przy ciężarze zmienia ciężar i powtórzenia.</p>
       <button className="btn ghost danger" onClick={() => { if (window.confirm('Odrzucić ten trening? Serie nie zostaną zapisane.')) { timer.stop(); discardWorkout(w.id); } }}>Odrzuć trening</button>
     </div>
   );
@@ -85,7 +98,7 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
       <header className="live-head">
         <button className="icon-btn" aria-label="Wróć do listy" onClick={() => nav('')}><Icon d={ICONS.back} /></button>
         <div className="col grow">
-          <span className="kicker accent">TRENING W TOKU</span>
+          <span className="kicker accent">W TOKU</span>
           <h1 className="h-sub">{w.name}</h1>
         </div>
         <div className="col right">
@@ -173,5 +186,52 @@ function NoteField({ value, placeholder, onSave, small, open: startOpen }: { val
   return (
     <textarea className={'input textarea' + (small ? ' ex-note-input' : '')} rows={small ? 1 : 2} value={v} placeholder={placeholder}
       onChange={(e) => setV(e.target.value)} onBlur={() => { if (v !== value) onSave(v.trim()); }} />
+  );
+}
+
+/** Podsumowanie ćwiczenia po ostatniej serii: jak poszło, czy pełne serie (z faktycznymi powtórzeniami), notatka. */
+function ResultPanel({ w, pid, sets, onClose }: { w: Workout; pid: number; sets: WorkoutSet[]; onClose: () => void }) {
+  const prev = w.exResults?.[pid];
+  const auto = sets.every((s) => s.done && s.reps >= s.targetReps);
+  const [feel, setFeel] = useState(prev?.feel);
+  const [full, setFull] = useState<boolean>(prev?.full ?? auto);
+  const [note, setNote] = useState(prev?.note ?? '');
+  const setReps = (s: WorkoutSet, reps: number) => db.sets.update(s.id, { reps: Math.max(0, reps) });
+  const save = async () => {
+    const r: ExerciseResult = { feel, full, note: note.trim() || undefined };
+    await db.workouts.update(w.id, { exResults: { ...(w.exResults ?? {}), [pid]: r } });
+    onClose();
+  };
+  return (
+    <div className="result-panel">
+      <span className="strong">Jak poszło to ćwiczenie?</span>
+      <div className="chips wrap">{FEEL_OPTIONS.map(([k, l]) => <Chip key={k} active={feel === k} onClick={() => setFeel(feel === k ? undefined : k)}>{l}</Chip>)}</div>
+      <span className="strong">Wszystkie serie zrobione w pełni?</span>
+      <div className="chips wrap">
+        <Chip active={full} onClick={() => setFull(true)}>Tak, wszystkie</Chip>
+        <Chip active={!full} onClick={() => setFull(false)}>Nie</Chip>
+      </div>
+      {!full && (
+        <div className="col gap-s">
+          <span className="muted small">Wpisz, ile powtórzeń faktycznie zrobiłeś. Niezrobione serie zostaw nieodhaczone. Przy niepełnym ćwiczeniu progresja następnym razem poczeka.</span>
+          {sets.map((s) => (
+            <div className="row gap rep-row" key={s.id}>
+              <button className={'chip' + (s.done ? ' on' : '')} aria-pressed={s.done} onClick={() => db.sets.update(s.id, { done: !s.done, doneAt: s.done ? null : new Date().toISOString() })}>Seria {s.idx + 1}</button>
+              <div className="stepper sm">
+                <button aria-label="Mniej powtórzeń" onClick={() => setReps(s, s.reps - 1)}>−</button>
+                <span>{s.reps}</span>
+                <button aria-label="Więcej powtórzeń" onClick={() => setReps(s, s.reps + 1)}>+</button>
+              </div>
+              <span className="muted small">cel {s.targetReps}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <textarea className="input textarea" rows={2} value={note} placeholder="Notatka (np. technika, ból, sprzęt zajęty)" onChange={(e) => setNote(e.target.value)} />
+      <div className="row gap">
+        <button className="btn primary sm" onClick={save}>Zapisz</button>
+        <button className="btn ghost sm" onClick={onClose}>Później</button>
+      </div>
+    </div>
   );
 }

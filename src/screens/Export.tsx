@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { AllData } from '../data';
 import { ALL_TABLES, db } from '../db';
 import {
-  activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, resolveScope, ruleTxt, sessionsFor, strengthProgress, target, type Scope
+  activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, pluralSets, resolveScope, resultTxt, ruleTxt, sessionsFor, strengthProgress, target, type Scope
 } from '../logic';
 import { DEFAULT_REST_KEY, defaultRest } from '../timer';
 import { Chip, TopBar } from '../components/ui';
@@ -43,11 +43,19 @@ export function aiSummary(data: AllData) {
   if (ac) block('aktywny cykl „' + ac.name + '”', { kind: 'cycle', id: ac.id });
   const recent = data.workouts.filter((w) => w.endedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 5);
   if (recent.length) {
-    L.push('', '## Ostatnie treningi');
+    L.push('', '## Ostatnie treningi (✗ = seria niezrobiona, MC = masa ciała)');
     recent.forEach((w) => {
       const s = data.sets.filter((x) => x.workoutId === w.id && x.done);
-      L.push('- ' + fmtD(w.startedAt, true) + ' ' + w.name + ': ' + s.length + ' serii' + (w.note ? '. Notatka: ' + w.note : ''));
-      Object.entries(w.exNotes ?? {}).forEach(([pid, n]) => { if (!n) return; const pi = data.planItems.find((x) => x.id === Number(pid)); L.push('  - ' + (data.exMap.get(pi?.exerciseId ?? -1)?.name ?? 'ćwiczenie') + ': ' + n); });
+      L.push('- ' + fmtD(w.startedAt, true) + ' ' + w.name + ': ' + pluralSets(s.length) + (w.note ? '. Notatka: ' + w.note : ''));
+      const groups = new Map<number, typeof s>();
+      data.sets.filter((x) => x.workoutId === w.id).forEach((x) => { if (!groups.has(x.planItemId)) groups.set(x.planItemId, []); groups.get(x.planItemId)!.push(x); });
+      groups.forEach((arr, pid) => {
+        if (!arr.some((x) => x.done)) return;
+        const e = data.exMap.get(arr[0].exerciseId);
+        const sets = arr.sort((a, b) => a.idx - b.idx).map((x) => (x.done ? '' : '✗') + (isBw(e) && !x.weight ? 'MC' : num(x.weight)) + '×' + x.reps).join(', ');
+        const r = resultTxt(w.exResults?.[pid]);
+        L.push('  - ' + e?.name + ': ' + sets + (r ? ' (' + r + ')' : ''));
+      });
     });
   }
   return L.join('\n');
@@ -77,14 +85,17 @@ export default function Export({ data }: { data: AllData }) {
     download('silownia-' + stamp + '.json', JSON.stringify(out, null, 2), 'application/json');
   };
   const exportCsv = () => {
-    const rows: unknown[][] = [['data', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia', 'cel_powt', 'zrobiona', 'notatka_ćwiczenia', 'notatka_treningu']];
+    const rows: unknown[][] = [['data', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia', 'cel_powt', 'zrobiona', 'wynik_ćwiczenia', 'notatka_ćwiczenia', 'notatka_treningu']];
     data.sets.forEach((s) => {
       const w = data.wMap.get(s.workoutId);
       if (!w?.endedAt) return;
-      rows.push([w.startedAt.slice(0, 10), w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.done ? 'tak' : 'nie', s.idx === 0 ? w.exNotes?.[s.planItemId] ?? '' : '', s.idx === 0 ? w.note ?? '' : '']);
+      rows.push([w.startedAt.slice(0, 10), w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.done ? 'tak' : 'nie', s.idx === 0 ? resultTxt(w.exResults?.[s.planItemId], false) : '', s.idx === 0 ? w.exResults?.[s.planItemId]?.note ?? '' : '', s.idx === 0 ? w.note ?? '' : '']);
     });
     download('silownia-serie-' + stamp + '.csv', csv(rows), 'text/csv');
     const keys = measureKeys(data.measurements);
+    const exRows: unknown[][] = [['nazwa', 'partie', 'sprzęt']];
+    data.exercises.forEach((e) => exRows.push([e.name, (e.muscles ?? [e.muscle]).join(', '), e.equipment]));
+    setTimeout(() => download('silownia-cwiczenia-' + stamp + '.csv', csv(exRows), 'text/csv'), 800);
     const m: unknown[][] = [['data', ...keys.map(([, l, u]) => l + ' (' + u + ')')]];
     data.measurements.forEach((x) => m.push([x.date, ...keys.map(([k]) => (x.values[k] != null ? num(x.values[k]) : ''))]));
     setTimeout(() => download('silownia-pomiary-' + stamp + '.csv', csv(m), 'text/csv'), 400);
