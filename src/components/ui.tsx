@@ -15,7 +15,8 @@ export const ICONS = {
   chevron: 'M9 6l6 6-6 6',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
-  edit: 'M4 20h4L19 9l-4-4L4 16v4z'
+  edit: 'M4 20h4L19 9l-4-4L4 16v4z',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
 };
 
 export function Icon({ d, size = 22 }: { d: string; size?: number }) {
