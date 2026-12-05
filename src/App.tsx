@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useData, useSelectedCycle } from './data';
 import Cycles from './screens/Cycles';
+import Account from './screens/Account';
+import { syncConfigured, useSync } from './sync';
 import { nav, useRoute } from './router';
 import { Icon, ICONS } from './components/ui';
 import RestTimer from './components/RestTimer';
@@ -31,6 +33,7 @@ export default function App() {
   const data = useData();
   const wide = useWide();
   const cycle = useSelectedCycle(data);
+  const sync = useSync();
   if (!data) return <div className="loading">Ładowanie…</div>;
 
   const [r0, r1, r2] = route;
@@ -46,17 +49,20 @@ export default function App() {
     case 'body': screen = <Progress data={data} scope={{ kind: 'all' }} seg="body" />; break;
     case 'measure': screen = <Measure data={data} />; break;
     case 'export': screen = <Export data={data} />; break;
+    case 'account': screen = <Account />; break;
     case 'workout': screen = <WorkoutView data={data} workoutId={Number(r1)} />; break;
     default: screen = <Home data={data} />;
   }
-  const tab = r0 === 'cycles' ? 'home' : r0 === 'library' || r0 === 'exercise' ? 'lib' : r0 === 'progress' || r0 === 'export' || r0 === 'measure' || r0 === 'body' ? 'stats' : r0 === 'live' ? 'live' : 'home';
+  const tab = r0 === 'cycles' ? 'home' : r0 === 'library' || r0 === 'exercise' ? 'lib' : r0 === 'progress' || r0 === 'export' || r0 === 'measure' || r0 === 'body' ? 'stats' : r0 === 'live' ? 'live' : r0 === 'account' ? 'account' : 'home';
   const items: [string, string, string, string][] = [
     ['home', 'Treningi', ICONS.home, ''],
     ...(live ? [['live', 'W toku', ICONS.live, 'live/' + live.id] as [string, string, string, string]] : []),
     ['lib', 'Ćwiczenia', ICONS.lib, 'library'],
-    ['stats', 'Postępy', ICONS.stats, 'progress']
+    ['stats', 'Postępy', ICONS.stats, 'progress'],
+    ...(syncConfigured ? [['account', sync.session ? 'Konto' : 'Zaloguj', ICONS.user, 'account'] as [string, string, string, string]] : [])
   ];
-  const showTabs = wide || ['', 'library', 'progress', undefined].includes(r0);
+  const syncDot = sync.error ? 'err' : sync.session ? (sync.busy ? 'busy' : 'ok') : 'off';
+  const showTabs = wide || ['', 'library', 'progress', 'account', undefined].includes(r0);
 
   return (
     <div className={'app' + (wide ? ' wide' : '')}>
@@ -65,7 +71,7 @@ export default function App() {
           {wide && <span className="brand">Dziennik siłowni</span>}
           {items.map(([k, l, ic, path]) => (
             <button key={k} className={'nav-item' + (tab === k ? ' on' : '')} aria-current={tab === k ? 'page' : undefined} onClick={() => nav(path)}>
-              <Icon d={ic} /><span>{l}</span>
+              <span className="nav-ic"><Icon d={ic} />{k === 'account' && <span className={'sync-dot ' + syncDot} aria-hidden="true" />}</span><span>{l}</span>
             </button>
           ))}
           {wide && (

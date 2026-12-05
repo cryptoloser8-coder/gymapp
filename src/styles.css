@@ -211,3 +211,10 @@ h1, h2, h3 { margin: 0; }
   .scroll-x { flex-wrap: wrap; overflow-x: visible; margin: 0; padding: 0; }
 }
 .code-input { font-family: 'JetBrains Mono', monospace; font-size: 22px; letter-spacing: 6px; text-align: center; }
+.nav-ic { position: relative; display: inline-flex; }
+.sync-dot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 5px; border: 2px solid var(--bg2); }
+.sync-dot.ok { background: var(--accent); }
+.sync-dot.busy { background: #5CC8FF; }
+.sync-dot.err { background: #FFB27A; }
+.sync-dot.off { background: #7E848E; }
+.login-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-color: var(--accent); }

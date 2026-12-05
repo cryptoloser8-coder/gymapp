@@ -144,7 +144,7 @@ async function firstSync(uid: string) {
   const { count, error } = await supabase!.from('records').select('id', { count: 'exact', head: true }).eq('deleted', false);
   if (error) throw error;
   if (!count) { await pushAll(uid); return true; } // chmura pusta: wyślij wszystko z tego urządzenia
-  if (await userHasData()) { setState({ needsChoice: true }); nav('export'); return false; } // obie strony mają dane: zapytaj
+  if (await userHasData()) { setState({ needsChoice: true }); nav('account'); return false; } // obie strony mają dane: zapytaj
   await replaceLocalWithCloud(uid);
   return true;
 }
@@ -309,7 +309,7 @@ export function initSync() {
     setState({ session: data.session });
     if (fromLink) {
       const err = new URLSearchParams(location.hash.slice(1)).get('error_description');
-      history.replaceState(null, '', location.pathname + '#/export');
+      history.replaceState(null, '', location.pathname + '#/account');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
       if (err) setState({ error: /expired|invalid/i.test(err) ? 'Link wygasł albo był już użyty. Wyślij nowy.' : err });
     }
