@@ -10,7 +10,11 @@ export interface Exercise {
   muscles?: string[]; // wszystkie partie, które ćwiczenie angażuje
   equipment: string;
   custom?: boolean;
+  timed?: boolean; // mierzone czasem (np. deska), nie powtórzeniami
 }
+
+/** Czym mierzysz serię: powtórzeniami albo czasem w sekundach. */
+export type SetUnit = 'reps' | 'time';
 
 /** Sprzęt: lista domyślna + dodany przez Ciebie. */
 export interface Equipment {
@@ -57,6 +61,7 @@ export interface PlanItem {
   repsMax?: number; // górna granica powtórzeń (tryb double)
   startReps?: number; // powtórzenia na start (np. po skopiowaniu cyklu)
   note?: string; // stała notatka do ćwiczenia w tym planie
+  unit?: SetUnit; // 'time': pola reps/repsMax/repStep/startReps są w sekundach
 }
 
 /** Cykl treningowy (blok, np. 3–4 treningi w tygodniu). Zawiera treningi, a te ćwiczenia. */
@@ -92,7 +97,8 @@ export interface WorkoutSet {
   idx: number;
   weight: number;
   reps: number;
-  targetReps: number;
+  targetReps: number; // przy unit 'time': sekundy
+  unit?: SetUnit; // 'time': reps = faktyczny czas w sekundach
   done: boolean;
   doneAt?: string | null;
 }
@@ -161,7 +167,7 @@ const SEED_EXERCISES: Omit<Exercise, 'id'>[] = [
   { name: 'Rumuński martwy ciąg', muscle: 'Nogi', equipment: 'Sztanga' },
   { name: 'Wypychanie nóg na suwnicy', muscle: 'Nogi', equipment: 'Maszyna' },
   { name: 'Face pull na wyciągu', muscle: 'Barki', equipment: 'Wyciąg' },
-  { name: 'Deska', muscle: 'Brzuch', equipment: 'Masa ciała' }
+  { name: 'Deska', muscle: 'Brzuch', equipment: 'Masa ciała', timed: true }
 ];
 
 // Wersja 3: kilka partii na ćwiczenie, własny sprzęt, podsumowanie ćwiczenia w treningu.
@@ -186,6 +192,13 @@ db.version(3).stores({
 export const seedRows = () => ({
   exercises: SEED_EXERCISES.map((e, i) => ({ ...e, id: i + 1, muscles: [e.muscle] })),
   equipment: EQUIPMENT.map((name, i) => ({ id: i + 1, name }))
+});
+
+// Wersja 4: ćwiczenia na czas (deska oznaczona jako czasowa).
+db.version(4).stores({}).upgrade(async (tx) => {
+  await tx.table('exercises').toCollection().modify((e) => { if (e.name === 'Deska' && e.timed == null) e.timed = true; });
+  const planks = (await tx.table('exercises').toArray()).filter((e) => e.timed).map((e) => e.id);
+  await tx.table('planItems').toCollection().modify((pi) => { if (planks.includes(pi.exerciseId) && !pi.unit) pi.unit = 'time'; });
 });
 
 db.on('populate', async (tx) => {

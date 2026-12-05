@@ -1,4 +1,4 @@
-import type { Cycle, Exercise, ExerciseResult, Feel, Freq, Measurement, Plan, PlanItem, ProgMode, Workout, WorkoutSet } from './db';
+import type { Cycle, Exercise, ExerciseResult, SetUnit, Feel, Freq, Measurement, Plan, PlanItem, ProgMode, Workout, WorkoutSet } from './db';
 
 // ---------- formatowanie ----------
 const MON = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
@@ -60,13 +60,21 @@ export const FREQ_OPTIONS: [Freq, string][] = [['week', 'Co tydzień'], ['sessio
 export const FREQ_TXT: Record<Freq, string> = { week: 'co tydzień', session: 'co trening', allsets: 'gdy zrobisz wszystkie serie' };
 export const STEPS = [1, 1.25, 2.5, 5, 0];
 export const MODE_OPTIONS: [ProgMode, string][] = [['weight', 'Ciężar (kg)'], ['reps', 'Powtórzenia'], ['double', 'Powtórzenia, potem kg']];
+export const modeOptions = (unit?: SetUnit): [ProgMode, string][] =>
+  unit === 'time' ? [['weight', 'Ciężar (kg)'], ['reps', 'Czas'], ['double', 'Czas, potem kg']] : MODE_OPTIONS;
+/** Czas serii: 45 s, 1:30 min. */
+export const fmtSec = (sec: number) => (sec < 60 ? sec + ' s' : Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') + ' min');
+/** Powtórzenia albo czas, zależnie od jednostki: „8” lub „45 s”. */
+export const fmtAmt = (n: number, unit?: SetUnit) => (unit === 'time' ? fmtSec(n) : String(n));
+/** Krok powtórzeń/czasu: „+1 powt.” lub „+5 s”. */
+export const fmtStep = (n: number, unit?: SetUnit) => (unit === 'time' ? '+' + n + ' s' : '+' + n + ' powt.');
 export const repsWord = (n: number) => (n === 1 ? 'powtórzenie' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'powtórzenia' : 'powtórzeń');
-type RuleFields = Pick<PlanItem, 'step' | 'freq' | 'reps'> & Partial<Pick<PlanItem, 'mode' | 'repStep' | 'repsMax'>>;
+type RuleFields = Pick<PlanItem, 'step' | 'freq' | 'reps'> & Partial<Pick<PlanItem, 'mode' | 'repStep' | 'repsMax' | 'unit'>>;
 export function ruleTxt(pi: RuleFields) {
   const mode = pi.mode ?? 'weight';
   const rs = pi.repStep || 1;
-  if (mode === 'reps') return '+' + rs + ' powt. ' + FREQ_TXT[pi.freq];
-  if (mode === 'double') return '+' + rs + ' powt. do ' + (pi.repsMax ?? pi.reps) + ', potem +' + num(pi.step) + ' kg';
+  if (mode === 'reps') return fmtStep(rs, pi.unit) + ' ' + FREQ_TXT[pi.freq];
+  if (mode === 'double') return fmtStep(rs, pi.unit) + ' do ' + fmtAmt(pi.repsMax ?? pi.reps, pi.unit) + ', potem +' + num(pi.step) + ' kg';
   return pi.step ? '+' + num(pi.step) + ' kg ' + FREQ_TXT[pi.freq] : 'Bez progresji';
 }
 
@@ -76,8 +84,9 @@ export interface Session {
   workoutId: number;
   date: string; // ISO
   weight: number; // najcięższy zrobiony ciężar
-  reps: number;
-  targetReps: number; // zaplanowane powtórzenia w tej sesji
+  reps: number; // przy timed: sekundy
+  targetReps: number; // zaplanowane powtórzenia (lub sekundy) w tej sesji
+  timed: boolean;
   setsDone: number;
   setsTotal: number;
   allDone: boolean;
@@ -109,6 +118,7 @@ export function sessionFromSets(workoutId: number, date: string, arr: WorkoutSet
     workoutId, date,
     weight: done.length ? top : arr[0]?.weight ?? 0,
     reps: topReps,
+    timed: arr[0]?.unit === 'time',
     targetReps: arr.reduce((m, s) => Math.max(m, s.targetReps), 0),
     setsDone: done.length,
     setsTotal: arr.length,
@@ -116,7 +126,7 @@ export function sessionFromSets(workoutId: number, date: string, arr: WorkoutSet
     allDone: done.length === arr.length && done.every((s) => s.reps >= s.targetReps) && result?.full !== false,
     result,
     volume: done.reduce((a, s) => a + s.weight * s.reps, 0),
-    e1rm: done.reduce((m, s) => Math.max(m, epley(s.weight, s.reps)), 0)
+    e1rm: arr[0]?.unit === 'time' ? 0 : done.reduce((m, s) => Math.max(m, epley(s.weight, s.reps)), 0)
   };
 }
 
@@ -230,6 +240,8 @@ export interface ExerciseProgress {
   best: Session;
   gain: number;
   e1rmGain: number;
+  timed: boolean;
+  timeGain: number; // sekundy (ćwiczenia na czas)
 }
 
 /** Postęp siłowy per ćwiczenie w danym zakresie (wszystkie plany razem). */
@@ -250,7 +262,7 @@ export function strengthProgress(sets: WorkoutSet[], workouts: Workout[], scope:
     if (!sessions.length) continue;
     const first = sessions[0], last = sessions[sessions.length - 1];
     const best = sessions.reduce((a, b) => (b.weight > a.weight ? b : a));
-    out.push({ exerciseId, sessions, first, last, best, gain: last.weight - first.weight, e1rmGain: last.e1rm - first.e1rm });
+    out.push({ exerciseId, sessions, first, last, best, gain: last.weight - first.weight, e1rmGain: last.e1rm - first.e1rm, timed: last.timed, timeGain: last.timed ? last.reps - first.reps : 0 });
   }
   return out.sort((a, b) => b.sessions.length - a.sessions.length);
 }

@@ -22,7 +22,7 @@ const TimerCtx = createContext<Ctx | null>(null);
 const KEY = 'rest-timer';
 export const DEFAULT_REST_KEY = 'rest-default';
 
-function beep() {
+export function beep() {
   try {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ac = new AC();
