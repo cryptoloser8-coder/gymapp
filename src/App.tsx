@@ -15,6 +15,7 @@ import Progress, { parseScope } from './screens/Progress';
 import Measure from './screens/Measure';
 import Export from './screens/Export';
 import WorkoutView from './screens/Workout';
+import Import from './screens/Import';
 
 function useWide() {
   const q = '(min-width: 900px)';
@@ -49,11 +50,12 @@ export default function App() {
     case 'body': screen = <Progress data={data} scope={{ kind: 'all' }} seg="body" />; break;
     case 'measure': screen = <Measure data={data} />; break;
     case 'export': screen = <Export data={data} />; break;
+    case 'import': screen = <Import data={data} />; break;
     case 'account': screen = <Account />; break;
     case 'workout': screen = <WorkoutView data={data} workoutId={Number(r1)} />; break;
     default: screen = <Home data={data} />;
   }
-  const tab = r0 === 'cycles' ? 'home' : r0 === 'library' || r0 === 'exercise' ? 'lib' : r0 === 'progress' || r0 === 'export' || r0 === 'measure' || r0 === 'body' ? 'stats' : r0 === 'live' ? 'live' : r0 === 'account' ? 'account' : 'home';
+  const tab = r0 === 'cycles' ? 'home' : r0 === 'library' || r0 === 'exercise' ? 'lib' : r0 === 'progress' || r0 === 'export' || r0 === 'import' || r0 === 'measure' || r0 === 'body' ? 'stats' : r0 === 'live' ? 'live' : r0 === 'account' ? 'account' : 'home';
   const items: [string, string, string, string][] = [
     ['home', 'Treningi', ICONS.home, ''],
     ...(live ? [['live', 'W toku', ICONS.live, 'live/' + live.id] as [string, string, string, string]] : []),

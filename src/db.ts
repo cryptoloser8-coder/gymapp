@@ -119,6 +119,7 @@ export interface Measurement {
   id: number;
   date: string; // YYYY-MM-DD
   values: Record<string, number>;
+  note?: string;
 }
 
 export const db = new Dexie('dziennik-silowni') as Dexie & {
