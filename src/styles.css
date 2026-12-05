@@ -210,3 +210,4 @@ h1, h2, h3 { margin: 0; }
 @media (hover: hover) and (pointer: fine) {
   .scroll-x { flex-wrap: wrap; overflow-x: visible; margin: 0; padding: 0; }
 }
+.code-input { font-family: 'JetBrains Mono', monospace; font-size: 22px; letter-spacing: 6px; text-align: center; }

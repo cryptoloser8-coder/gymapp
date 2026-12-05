@@ -182,9 +182,16 @@ db.version(3).stores({
   });
 });
 
+// stałe id, żeby te same ćwiczenia miały to samo id na każdym urządzeniu (synchronizacja)
+export const seedRows = () => ({
+  exercises: SEED_EXERCISES.map((e, i) => ({ ...e, id: i + 1, muscles: [e.muscle] })),
+  equipment: EQUIPMENT.map((name, i) => ({ id: i + 1, name }))
+});
+
 db.on('populate', async (tx) => {
-  await tx.table('exercises').bulkAdd(SEED_EXERCISES.map((e) => ({ ...e, muscles: [e.muscle] })));
-  await tx.table('equipment').bulkAdd(EQUIPMENT.map((name) => ({ name })));
+  const s = seedRows();
+  await tx.table('exercises').bulkAdd(s.exercises);
+  await tx.table('equipment').bulkAdd(s.equipment);
 });
 
 /** Przykładowe plany z makiety (wczytywane na życzenie z pustego ekranu). */
