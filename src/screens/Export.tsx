@@ -14,6 +14,7 @@ export function aiSummary(data: AllData) {
   const ac0 = activeCycle(data.cycles);
   const cyc = ac0 ? [ac0] : [];
   L.push('## Treningi w cyklu' + (ac0 ? ' „' + ac0.name + '” (od ' + fmtD(ac0.startDate, true) + (ac0.perWeek ? ', ' + ac0.perWeek + '× w tygodniu' : '') + ')' : '') + ': ciężar na dziś i progresja');
+  if (ac0?.note) L.push('Notatka do cyklu: ' + ac0.note);
   data.plans.filter((p) => !p.archived && cyc.some((c) => c.id === p.cycleId)).forEach((p) => {
     L.push('### ' + p.name);
     data.planItems.filter((i) => i.planId === p.id).forEach((i) => {

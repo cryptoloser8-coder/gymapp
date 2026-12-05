@@ -58,6 +58,7 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
             </span>
             <CycleActions data={data} id={scopeCycle.id} />
           </div>
+          {scopeCycle.note && <span className="small cycle-note">{scopeCycle.note}</span>}
           {cyclePlans.length > 1 && (
             <div className="chips wrap">
               <Chip active={scope.kind === 'cycle'} onClick={() => nav(scopePath({ kind: 'cycle', id: scopeCycle.id }))}>Cały cykl</Chip>

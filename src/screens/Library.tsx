@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
 import { db, MUSCLES, type Exercise } from '../db';
-import { abbr, exMeta, fmtAmt, fmtW, isBw, musclesOf, sessionsFor, target } from '../logic';
+import { abbr, exMeta, fmtAmt, fmtW, isBw, musclesOf, rankPlanItems, sessionsFor, target } from '../logic';
 import { nav } from '../router';
 import { Chip, Icon, ICONS, TopBar } from '../components/ui';
 
@@ -18,7 +18,7 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
 
   const currentWeight = (e: Exercise) => {
-    const pi = data.planItems.filter((i) => i.exerciseId === e.id && !data.plans.find((p) => p.id === i.planId)?.archived).sort((a, b) => b.id - a.id)[0];
+    const pi = rankPlanItems(data.planItems.filter((i) => i.exerciseId === e.id && !data.plans.find((p) => p.id === i.planId)?.archived), data.plans, data.cycles)[0];
     if (!pi) return '';
     const t = target(pi, sessionsFor(pi.id, data.sets, data.wMap));
     return pi.unit === 'time' ? (t.weight ? '+' + fmtW(t.weight) + ' · ' : '') + fmtAmt(t.reps, 'time') : fmtW(t.weight, isBw(e)) + ' × ' + t.reps;

@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
-import { exMeta, fmtAmt, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, ruleTxt, sessionsFor, target, toDate, FREQ_TXT } from '../logic';
+import { exMeta, fmtAmt, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, rankPlanItems, ruleTxt, sessionsFor, target, toDate, FREQ_TXT } from '../logic';
 import { nav } from '../router';
 import { Bars, Chip, Icon, ICONS, TopBar } from '../components/ui';
 import { NewExercise } from './Library';
 import Records from '../components/Records';
 
 /** Szczegóły ćwiczenia: ciężar na dziś, progresja w planie, wykres i historia. */
-export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { data: AllData; exerciseId: number; planItemId?: number; compact?: boolean }) {
+export function ExerciseDetailBody({ data, exerciseId, planItemId, initialItem, compact }: { data: AllData; exerciseId: number; planItemId?: number; initialItem?: number; compact?: boolean }) {
   const e = data.exMap.get(exerciseId);
-  const items = data.planItems.filter((i) => i.exerciseId === exerciseId).sort((a, b) => b.id - a.id);
-  const [sel, setSel] = useState<number | undefined>(planItemId);
-  const pi = items.find((i) => i.id === (planItemId ?? sel)) ?? items.find((i) => !data.plans.find((p) => p.id === i.planId)?.archived) ?? items[0];
+  // kolejność: plan, z którego przyszedłeś, potem aktywny cykl, trwające, a zakończone (np. stare zapiski) na końcu
+  const items = rankPlanItems(data.planItems.filter((i) => i.exerciseId === exerciseId), data.plans, data.cycles);
+  const [sel, setSel] = useState<number | undefined>(planItemId ?? initialItem);
+  const pi = items.find((i) => i.id === (planItemId ?? sel)) ?? items[0];
   if (!e) return <div className="empty">Nie znaleziono ćwiczenia.</div>;
   const bw = isBw(e);
 
@@ -107,7 +108,7 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
   );
 }
 
-export default function Detail({ data, exerciseId }: { data: AllData; exerciseId: number }) {
+export default function Detail({ data, exerciseId, fromItem }: { data: AllData; exerciseId: number; fromItem?: number }) {
   const e = data.exMap.get(exerciseId);
   const [editing, setEditing] = useState(false);
   if (editing && e) return <NewExercise data={data} exercise={e} onDone={() => setEditing(false)} />;
@@ -115,7 +116,7 @@ export default function Detail({ data, exerciseId }: { data: AllData; exerciseId
     <div className="page">
       <TopBar title={e?.name ?? 'Ćwiczenie'} sub={exMeta(e)} backTo="library"
         right={e && <button className="icon-btn" aria-label="Edytuj ćwiczenie" onClick={() => setEditing(true)}><Icon d={ICONS.edit} /></button>} />
-      <ExerciseDetailBody data={data} exerciseId={exerciseId} />
+      <ExerciseDetailBody data={data} exerciseId={exerciseId} initialItem={fromItem} />
       <Records data={data} exerciseId={exerciseId} />
     </div>
   );

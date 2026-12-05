@@ -33,7 +33,7 @@ export default function WorkoutView({ data, workoutId }: { data: AllData; workou
         {[...byEx.values()].map((arr) => {
           const e = data.exMap.get(arr[0].exerciseId);
           return (
-            <button key={arr[0].planItemId} className="list-row" onClick={() => nav('exercise/' + arr[0].exerciseId)}>
+            <button key={arr[0].planItemId} className="list-row" onClick={() => nav('exercise/' + arr[0].exerciseId + '/' + arr[0].planItemId)}>
               <span className="col grow">
                 <span className="strong">{e?.name}{newRecordsIn(w.id, arr[0].exerciseId, effortsFor(arr[0].exerciseId, data.sets, data.wMap, data.prs)) && <span className="pr-badge">REKORD</span>}</span>
                 {w.exResults?.[arr[0].planItemId] && <span className={'small ' + (w.exResults[arr[0].planItemId].full === false ? 'warn' : '')}>{resultTxt(w.exResults[arr[0].planItemId])}</span>}
