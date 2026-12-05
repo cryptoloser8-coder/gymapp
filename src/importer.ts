@@ -1,4 +1,4 @@
-import type { Exercise, SetUnit } from './db';
+import { db, type Cycle, type Exercise, type Measurement, type SetUnit } from './db';
 
 // ---------- CSV ----------
 
@@ -230,4 +230,73 @@ export const addDays = (date: string, n: number) => {
 export function typicalStep(weights: number[]) {
   const diffs = weights.slice(1).map((w, i) => Math.round((w - weights[i]) * 100) / 100).filter((d) => d > 0).sort((a, b) => a - b);
   return diffs.length ? diffs[Math.floor(diffs.length / 2)] : 0;
+}
+
+// ---------- historia importów i cofanie (działa też po wyjściu z ekranu i synchronizuje usunięcia) ----------
+
+
+export const newImpId = (file: string) => new Date().toISOString() + '|' + file;
+export const impLabel = (imp: string) => { const [at, file] = imp.split('|'); return { at, file: file || 'plik' }; };
+
+export interface ImportEntry { kind: 'meas' | 'cycle'; imp: string; at?: string; file: string; count: number; filled: number; cycle?: Cycle; from?: string; to?: string }
+
+/** Lista importów z danych (pomiary i cykle oznaczone importem; starsze cykle rozpoznane po notatce). */
+export function importHistory(meas: Measurement[], cycles: Cycle[]): ImportEntry[] {
+  const out = new Map<string, ImportEntry>();
+  meas.forEach((m) => {
+    const ids = [...(m.imp ? [m.imp] : []), ...Object.keys(m.impFill ?? {})];
+    ids.forEach((imp) => {
+      const e = out.get(imp) ?? { kind: 'meas' as const, imp, ...impLabel(imp), count: 0, filled: 0 };
+      if (m.imp === imp) e.count++; else e.filled++;
+      if (!e.from || m.date < e.from) e.from = m.date;
+      if (!e.to || m.date > e.to) e.to = m.date;
+      out.set(imp, e);
+    });
+  });
+  const list = [...out.values()];
+  cycles.filter((c) => c.imp || c.note?.startsWith('Import z pliku')).forEach((c) => {
+    const l = c.imp ? impLabel(c.imp) : { at: undefined, file: c.note!.replace('Import z pliku ', '') };
+    list.push({ kind: 'cycle', imp: c.imp ?? 'cycle-' + c.id, ...l, count: 0, filled: 0, cycle: c, from: c.startDate, to: c.endDate ?? undefined });
+  });
+  return list.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
+}
+
+/** Cofnij import pomiarów: usuń dodane dni, a z uzupełnionych zdejmij dopisane wartości. */
+export async function undoMeasImport(imp: string) {
+  await db.transaction('rw', db.measurements, async () => {
+    const all = await db.measurements.toArray();
+    await db.measurements.bulkDelete(all.filter((m) => m.imp === imp).map((m) => m.id));
+    for (const m of all.filter((x) => x.imp !== imp && x.impFill?.[imp])) {
+      const values = { ...m.values };
+      m.impFill![imp].forEach((k) => delete values[k]);
+      const impFill = { ...m.impFill }; delete impFill[imp];
+      if (!Object.keys(values).length) await db.measurements.delete(m.id);
+      else await db.measurements.update(m.id, { values, impFill });
+    }
+  });
+}
+
+/** Cofnij import progresji: cykl z treningami, seriami i planami; ćwiczenia utworzone przez ten import, jeśli nigdzie indziej ich nie używasz. */
+export async function undoCycleImport(cycleId: number) {
+  await db.transaction('rw', [db.exercises, db.cycles, db.plans, db.planItems, db.workouts, db.sets, db.prs], async () => {
+    const c = await db.cycles.get(cycleId);
+    const wids = (await db.workouts.where('cycleId').equals(cycleId).toArray()).map((w) => w.id);
+    for (const w of wids) await db.sets.where('workoutId').equals(w).delete();
+    await db.workouts.bulkDelete(wids);
+    const pids = (await db.plans.where('cycleId').equals(cycleId).toArray()).map((p) => p.id);
+    for (const p of pids) await db.planItems.where('planId').equals(p).delete();
+    await db.plans.bulkDelete(pids);
+    await db.cycles.delete(cycleId);
+    if (c?.imp) {
+      for (const e of (await db.exercises.toArray()).filter((x) => x.imp === c.imp)) {
+        const used = (await db.planItems.where('exerciseId').equals(e.id).count()) + (await db.sets.where('exerciseId').equals(e.id).count()) + (await db.prs.where('exerciseId').equals(e.id).count());
+        if (!used) await db.exercises.delete(e.id);
+      }
+    }
+  });
+}
+
+/** Usuń wszystkie pomiary (pojedynczo, żeby usunięcie poszło też do chmury). */
+export async function deleteAllMeasurements() {
+  await db.measurements.bulkDelete((await db.measurements.toCollection().primaryKeys()) as number[]);
 }

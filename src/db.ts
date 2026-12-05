@@ -11,6 +11,7 @@ export interface Exercise {
   equipment: string;
   custom?: boolean;
   timed?: boolean; // mierzone czasem (np. deska), nie powtórzeniami
+  imp?: string; // utworzone przez import
 }
 
 /** Czym mierzysz serię: powtórzeniami albo czasem w sekundach. */
@@ -72,6 +73,7 @@ export interface Cycle {
   startDate: string; // YYYY-MM-DD
   endDate?: string | null; // YYYY-MM-DD, null = trwa
   note?: string;
+  imp?: string; // id importu (cykl ze starych zapisków)
   planId?: number | null; // pole z wersji 1, nieużywane
 }
 
@@ -120,6 +122,8 @@ export interface Measurement {
   date: string; // YYYY-MM-DD
   values: Record<string, number>;
   note?: string;
+  imp?: string; // id importu, z którego pochodzi pomiar
+  impFill?: Record<string, string[]>; // import → klucze dopisane do istniejącego pomiaru
 }
 
 export const db = new Dexie('dziennik-silowni') as Dexie & {
