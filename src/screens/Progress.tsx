@@ -3,7 +3,7 @@ import type { AllData } from '../data';
 import { db } from '../db';
 import { CycleActions } from './Cycles';
 import {
-  activeCycle, fmtD, fmtW, isBw, measInScope, measureKeys, num, pluralWorkouts, resolveScope, strengthProgress, type Scope
+  activeCycle, fmtD, fmtSec, fmtW, isBw, measInScope, measureKeys, num, pluralWorkouts, resolveScope, strengthProgress, type Scope
 } from '../logic';
 import { nav } from '../router';
 import { Chip, Empty, LineChart, Spark } from '../components/ui';
@@ -27,7 +27,7 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
 
   const strength = strengthProgress(data.sets, data.workouts, info);
   const wsIn = data.workouts.filter((w) => info.workoutIds.has(w.id));
-  const vol = data.sets.filter((s) => s.done && info.workoutIds.has(s.workoutId)).reduce((a, s) => a + s.weight * s.reps, 0);
+  const vol = data.sets.filter((s) => s.done && info.workoutIds.has(s.workoutId)).reduce((a, s) => a + (s.unit === 'time' ? 0 : s.weight * s.reps), 0);
   const meas = measInScope(data.measurements, info);
   const keys = measureKeys(data.measurements);
 
@@ -72,7 +72,7 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
         <div className="stat"><span className="muted small">{info.label}</span><span className="strong">{info.from ? 'od ' + fmtD(info.from, true) : 'od początku'}</span><span className="muted small">{info.to ? 'do ' + fmtD(info.to, true) : 'trwa'}</span></div>
         <div className="stat"><span className="muted small">Treningi</span><span className="strong">{wsIn.length}</span></div>
         <div className="stat"><span className="muted small">Objętość</span><span className="strong">{vol >= 1000 ? num(Math.round(vol / 100) / 10) + ' t' : num(Math.round(vol)) + ' kg'}</span></div>
-        <div className="stat"><span className="muted small">Ćwiczenia z postępem</span><span className="strong">{strength.filter((x) => x.gain > 0).length}/{strength.length}</span></div>
+        <div className="stat"><span className="muted small">Ćwiczenia z postępem</span><span className="strong">{strength.filter((x) => x.gain > 0 || x.timeGain > 0).length}/{strength.length}</span></div>
       </div>
 
       <div className="seg" role="tablist">
@@ -88,12 +88,12 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
               <button key={x.exerciseId} className="list-row" onClick={() => nav('exercise/' + x.exerciseId)}>
                 <span className="col grow">
                   <span className="strong">{e?.name}</span>
-                  <span className="muted small">{pluralWorkouts(x.sessions.length)} · {fmtW(x.first.weight, isBw(e))} → {fmtW(x.last.weight, isBw(e))} · e1RM {num(Math.round(x.last.e1rm))} kg</span>
+                  <span className="muted small">{pluralWorkouts(x.sessions.length)} · {x.timed ? fmtSec(x.first.reps) + ' → ' + fmtSec(x.last.reps) + (x.last.weight ? ' · +' + num(x.last.weight) + ' kg' : '') : fmtW(x.first.weight, isBw(e)) + ' → ' + fmtW(x.last.weight, isBw(e)) + ' · e1RM ' + num(Math.round(x.last.e1rm)) + ' kg'}</span>
                 </span>
-                <Spark values={x.sessions.slice(-10).map((s) => s.weight)} />
+                <Spark values={x.sessions.slice(-10).map((s) => (x.timed && !x.last.weight ? s.reps : s.weight))} />
                 <span className="col right">
-                  <span className="strong">{fmtW(x.last.weight, isBw(e))}</span>
-                  <span className={'small strong ' + (x.gain > 0 ? 'accent' : 'muted')}>{x.gain > 0 ? '+' : ''}{num(x.gain)} kg</span>
+                  <span className="strong">{x.timed ? fmtSec(x.last.reps) : fmtW(x.last.weight, isBw(e))}</span>
+                  <span className={'small strong ' + (x.gain > 0 || x.timeGain > 0 ? 'accent' : 'muted')}>{x.timed && !x.gain ? (x.timeGain > 0 ? '+' : '') + x.timeGain + ' s' : (x.gain > 0 ? '+' : '') + num(x.gain) + ' kg'}</span>
                 </span>
               </button>
             );

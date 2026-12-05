@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { AllData } from '../data';
 import { ALL_TABLES, db } from '../db';
 import {
-  activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, pluralSets, resolveScope, resultTxt, ruleTxt, sessionsFor, strengthProgress, target, type Scope
+  activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, fmtAmt, fmtSec, pluralSets, resolveScope, resultTxt, ruleTxt, sessionsFor, strengthProgress, target, type Scope
 } from '../logic';
 import { DEFAULT_REST_KEY, defaultRest } from '../timer';
 import { Chip, TopBar } from '../components/ui';
@@ -18,7 +18,7 @@ export function aiSummary(data: AllData) {
     data.planItems.filter((i) => i.planId === p.id).forEach((i) => {
       const e = data.exMap.get(i.exerciseId);
       const t = target(i, sessionsFor(i.id, data.sets, data.wMap));
-      L.push('- ' + e?.name + ': ' + i.sets + '×' + t.reps + ' @ ' + fmtW(t.weight, isBw(e)) + ' (start ' + fmtW(i.baseWeight, isBw(e)) + ', ' + ruleTxt(i) + ', przerwa ' + i.restSec + ' s)' + (i.note ? '. Notatka: ' + i.note : ''));
+      L.push('- ' + e?.name + ': ' + i.sets + '×' + fmtAmt(t.reps, i.unit) + ' @ ' + fmtW(t.weight, isBw(e) || i.unit === 'time') + ' (start ' + fmtW(i.baseWeight, isBw(e)) + ', ' + ruleTxt(i) + ', przerwa ' + i.restSec + ' s)' + (i.note ? '. Notatka: ' + i.note : ''));
     });
   });
   const block = (title: string, scope: Scope) => {
@@ -28,6 +28,7 @@ export function aiSummary(data: AllData) {
     if (!st.length) L.push('- brak danych');
     st.forEach((x) => {
       const e = data.exMap.get(x.exerciseId);
+      if (x.timed) { L.push('- ' + e?.name + ' (na czas): ' + fmtSec(x.first.reps) + ' → ' + fmtSec(x.last.reps) + (x.last.weight ? ' z +' + num(x.last.weight) + ' kg' : '') + ', ' + x.sessions.length + ' sesji'); return; }
       L.push('- ' + e?.name + ': ' + fmtW(x.first.weight, isBw(e)) + ' → ' + fmtW(x.last.weight, isBw(e)) + ' (' + (x.gain >= 0 ? '+' : '') + num(x.gain) + ' kg, ' + x.sessions.length + ' sesji, e1RM ' + num(Math.round(x.first.e1rm)) + ' → ' + num(Math.round(x.last.e1rm)) + ' kg)');
     });
     const meas = measInScope(data.measurements, info);
@@ -52,7 +53,7 @@ export function aiSummary(data: AllData) {
       groups.forEach((arr, pid) => {
         if (!arr.some((x) => x.done)) return;
         const e = data.exMap.get(arr[0].exerciseId);
-        const sets = arr.sort((a, b) => a.idx - b.idx).map((x) => (x.done ? '' : '✗') + (isBw(e) && !x.weight ? 'MC' : num(x.weight)) + '×' + x.reps).join(', ');
+        const sets = arr.sort((a, b) => a.idx - b.idx).map((x) => (x.done ? '' : '✗') + (x.unit === 'time' ? (x.weight ? '+' + num(x.weight) + 'kg ' : '') + fmtSec(x.reps) : (isBw(e) && !x.weight ? 'MC' : num(x.weight)) + '×' + x.reps)).join(', ');
         const r = resultTxt(w.exResults?.[pid]);
         L.push('  - ' + e?.name + ': ' + sets + (r ? ' (' + r + ')' : ''));
       });
@@ -85,11 +86,11 @@ export default function Export({ data }: { data: AllData }) {
     download('silownia-' + stamp + '.json', JSON.stringify(out, null, 2), 'application/json');
   };
   const exportCsv = () => {
-    const rows: unknown[][] = [['data', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia', 'cel_powt', 'zrobiona', 'wynik_ćwiczenia', 'notatka_ćwiczenia', 'notatka_treningu']];
+    const rows: unknown[][] = [['data', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia_lub_sekundy', 'cel', 'jednostka', 'zrobiona', 'wynik_ćwiczenia', 'notatka_ćwiczenia', 'notatka_treningu']];
     data.sets.forEach((s) => {
       const w = data.wMap.get(s.workoutId);
       if (!w?.endedAt) return;
-      rows.push([w.startedAt.slice(0, 10), w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.done ? 'tak' : 'nie', s.idx === 0 ? resultTxt(w.exResults?.[s.planItemId], false) : '', s.idx === 0 ? w.exResults?.[s.planItemId]?.note ?? '' : '', s.idx === 0 ? w.note ?? '' : '']);
+      rows.push([w.startedAt.slice(0, 10), w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.unit === 'time' ? 's' : 'powt', s.done ? 'tak' : 'nie', s.idx === 0 ? resultTxt(w.exResults?.[s.planItemId], false) : '', s.idx === 0 ? w.exResults?.[s.planItemId]?.note ?? '' : '', s.idx === 0 ? w.note ?? '' : '']);
     });
     download('silownia-serie-' + stamp + '.csv', csv(rows), 'text/csv');
     const keys = measureKeys(data.measurements);

@@ -1,6 +1,6 @@
 import type { AllData } from '../data';
 import { db } from '../db';
-import { duration, fmtDay, fmtW, isBw, num, resultTxt } from '../logic';
+import { duration, fmtDay, fmtSec, fmtW, isBw, num, resultTxt } from '../logic';
 import { nav } from '../router';
 import { Icon, ICONS, TopBar } from '../components/ui';
 
@@ -11,7 +11,7 @@ export default function WorkoutView({ data, workoutId }: { data: AllData; workou
   const sets = data.sets.filter((s) => s.workoutId === w.id).sort((a, b) => a.idx - b.idx);
   const byEx = new Map<number, typeof sets>();
   sets.forEach((s) => { if (!byEx.has(s.planItemId)) byEx.set(s.planItemId, []); byEx.get(s.planItemId)!.push(s); });
-  const vol = sets.filter((s) => s.done).reduce((a, s) => a + s.weight * s.reps, 0);
+  const vol = sets.filter((s) => s.done).reduce((a, s) => a + (s.unit === 'time' ? 0 : s.weight * s.reps), 0);
   const del = async () => {
     if (!window.confirm('Usunąć ten trening z historii?')) return;
     await db.transaction('rw', db.workouts, db.sets, async () => {
@@ -37,7 +37,7 @@ export default function WorkoutView({ data, workoutId }: { data: AllData; workou
               <span className="col grow">
                 <span className="strong">{e?.name}</span>
                 {w.exResults?.[arr[0].planItemId] && <span className={'small ' + (w.exResults[arr[0].planItemId].full === false ? 'warn' : '')}>{resultTxt(w.exResults[arr[0].planItemId])}</span>}
-                <span className="muted small">{arr.map((s) => (s.done ? '' : '✗ ') + (isBw(e) && !s.weight ? 'MC' : fmtW(s.weight, isBw(e)).replace(' kg', '')) + '×' + s.reps).join(' · ')}</span>
+                <span className="muted small">{arr.map((s) => (s.done ? '' : '✗ ') + (s.unit === 'time' ? (s.weight ? '+' + num(s.weight) + ' kg ' : '') + fmtSec(s.reps) : (isBw(e) && !s.weight ? 'MC' : fmtW(s.weight, isBw(e)).replace(' kg', '')) + '×' + s.reps)).join(' · ')}</span>
               </span>
             </button>
           );

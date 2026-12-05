@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
 import { db, MUSCLES, type Exercise } from '../db';
-import { abbr, exMeta, fmtW, isBw, musclesOf, sessionsFor, target } from '../logic';
+import { abbr, exMeta, fmtAmt, fmtW, isBw, musclesOf, sessionsFor, target } from '../logic';
 import { nav } from '../router';
 import { Chip, Icon, ICONS, TopBar } from '../components/ui';
 
@@ -21,7 +21,7 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
     const pi = data.planItems.filter((i) => i.exerciseId === e.id && !data.plans.find((p) => p.id === i.planId)?.archived).sort((a, b) => b.id - a.id)[0];
     if (!pi) return '';
     const t = target(pi, sessionsFor(pi.id, data.sets, data.wMap));
-    return fmtW(t.weight, isBw(e)) + ' × ' + t.reps;
+    return pi.unit === 'time' ? (t.weight ? '+' + fmtW(t.weight) + ' · ' : '') + fmtAmt(t.reps, 'time') : fmtW(t.weight, isBw(e)) + ' × ' + t.reps;
   };
 
   if (creating) return <NewExercise data={data} initialName={q} onDone={(e) => { setCreating(false); if (e && onPick) onPick(e); }} />;
@@ -74,6 +74,7 @@ export function NewExercise({ data, initialName = '', exercise, onDone }: { data
   const [eq, setEq] = useState(exercise?.equipment ?? 'Sztanga');
   const [newEq, setNewEq] = useState('');
   const [newMuscle, setNewMuscle] = useState('');
+  const [timed, setTimed] = useState(!!exercise?.timed);
   const allMuscles = [...new Set([...MUSCLES, ...data.exercises.flatMap((e) => musclesOf(e)), ...muscles])];
   const toggleMuscle = (m: string) => setMuscles(muscles.includes(m) ? muscles.filter((x) => x !== m) : [...muscles, m]);
   const addEq = async () => {
@@ -85,7 +86,7 @@ export function NewExercise({ data, initialName = '', exercise, onDone }: { data
   };
   const save = async () => {
     if (!name.trim() || !muscles.length) return;
-    const row = { name: name.trim(), muscle: muscles[0], muscles, equipment: eq };
+    const row = { name: name.trim(), muscle: muscles[0], muscles, equipment: eq, timed };
     if (exercise) {
       await db.exercises.update(exercise.id, row);
       onDone({ ...exercise, ...row });
@@ -115,6 +116,13 @@ export function NewExercise({ data, initialName = '', exercise, onDone }: { data
         <div className="row gap">
           <input className="input grow" placeholder="Własny sprzęt (np. Kettlebell, Gumy)" value={newEq} onChange={(e) => setNewEq(e.target.value)} aria-label="Nowy sprzęt" />
           <button className="btn ghost" disabled={!newEq.trim()} onClick={addEq}>+ Dodaj</button>
+        </div>
+      </div>
+      <div className="field">
+        <span className="label">Zwykle mierzone</span>
+        <div className="chips wrap">
+          <Chip active={!timed} onClick={() => setTimed(false)}>Powtórzeniami</Chip>
+          <Chip active={timed} onClick={() => setTimed(true)}>Czasem (np. deska)</Chip>
         </div>
       </div>
       <p className="note">Biblioteka trzyma tylko opis ćwiczenia. Serie, ciężar startowy i progresję ustawiasz osobno w każdym planie, do którego je dodasz.</p>

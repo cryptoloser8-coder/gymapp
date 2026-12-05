@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
-import { exMeta, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, ruleTxt, sessionsFor, target, toDate, FREQ_TXT } from '../logic';
+import { exMeta, fmtAmt, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, ruleTxt, sessionsFor, target, toDate, FREQ_TXT } from '../logic';
 import { nav } from '../router';
 import { Bars, Chip, Icon, ICONS, TopBar } from '../components/ui';
 import { NewExercise } from './Library';
@@ -32,11 +32,13 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
   const cur = tgt.weight;
   const nxt = nextTarget(pi, tgt);
   const mode = pi.mode ?? 'weight';
-  const byReps = mode === 'reps' || (mode === 'double' && bw && !cur);
+  const u = pi.unit;
+  const A = (n: number) => fmtAmt(n, u);
+  const byReps = mode === 'reps' || (mode === 'double' && bw && !cur) || (u === 'time' && !cur);
   const pts: { val: number; label: string; text: string; cur?: boolean }[] = sessions.slice(compact ? -6 : -8).map((s) => byReps
-    ? { val: s.reps, label: fmtD(s.date), text: String(s.reps) }
-    : { val: s.weight + (mode === 'double' ? s.reps / 100 : 0), label: fmtD(s.date), text: mode === 'double' ? num(s.weight) + '×' + s.reps : num(s.weight) });
-  const allPts = pts.concat([byReps ? { val: tgt.reps, label: 'dziś', text: String(tgt.reps), cur: true } : { val: cur + (mode === 'double' ? tgt.reps / 100 : 0), label: 'dziś', text: mode === 'double' ? num(cur) + '×' + tgt.reps : num(cur), cur: true }]);
+    ? { val: s.reps, label: fmtD(s.date), text: A(s.reps) }
+    : { val: s.weight + (mode === 'double' ? s.reps / 100 : 0), label: fmtD(s.date), text: mode === 'double' ? num(s.weight) + '×' + A(s.reps) : num(s.weight) });
+  const allPts = pts.concat([byReps ? { val: tgt.reps, label: 'dziś', text: A(tgt.reps), cur: true } : { val: cur + (mode === 'double' ? tgt.reps / 100 : 0), label: 'dziś', text: mode === 'double' ? num(cur) + '×' + A(tgt.reps) : num(cur), cur: true }]);
   const hist = sessions.slice().reverse();
   const n = sessions.length;
   const weeks = n ? Math.max(1, Math.round((Date.now() - toDate(sessions[0].date).getTime()) / (7 * 864e5))) : 0;
@@ -51,8 +53,8 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
       <div className={'stat-grid' + (compact ? '' : ' wide4')}>
         <div className="stat hi">
           <span className="kicker">{mode === 'weight' ? 'CIĘŻAR NA DZIŚ' : 'CEL NA DZIŚ'}</span>
-          <span className="stat-big">{mode === 'weight' ? fmtW(cur, bw) : (bw && !cur ? '' : fmtW(cur, bw) + ' × ') + tgt.reps + (bw && !cur ? ' powt.' : '')}</span>
-          <span className="small strong">{pi.sets} × {tgt.reps}</span>
+          <span className="stat-big">{mode === 'weight' && u !== 'time' ? fmtW(cur, bw) : ((bw || u === 'time') && !cur ? '' : fmtW(cur, bw || u === 'time') + ' × ') + A(tgt.reps) + ((bw || u === 'time') && !cur && u !== 'time' ? ' powt.' : '')}</span>
+          <span className="small strong">{pi.sets} × {A(tgt.reps)}</span>
         </div>
         <div className="stat">
           <span className="muted small">Robisz od</span>
@@ -61,18 +63,18 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
         </div>
         <div className="stat">
           <span className="muted small">Progresja w {plan?.name}</span>
-          <span className="strong">{mode === 'weight' ? (pi.step ? '+' + num(pi.step) + ' kg' : 'Brak') : mode === 'reps' ? '+' + (pi.repStep || 1) + ' powt.' : pi.reps + '–' + (pi.repsMax ?? pi.reps) + ' powt., +' + num(pi.step) + ' kg'}</span>
+          <span className="strong">{mode === 'weight' ? (pi.step ? '+' + num(pi.step) + ' kg' : 'Brak') : mode === 'reps' ? (u === 'time' ? '+' + (pi.repStep || 1) + ' s' : '+' + (pi.repStep || 1) + ' powt.') : A(pi.reps) + '–' + A(pi.repsMax ?? pi.reps) + (u === 'time' ? '' : ' powt.') + ', +' + num(pi.step) + ' kg'}</span>
           <span className="muted small">{mode === 'weight' && !pi.step ? 'stały ciężar' : FREQ_TXT[pi.freq]}</span>
         </div>
         <div className="stat">
           <span className="muted small">Następny cel</span>
-          <span className="strong">{fmtW(nxt.weight, bw)} × {nxt.reps}</span>
+          <span className="strong">{fmtW(nxt.weight, bw || u === 'time')} × {A(nxt.reps)}</span>
           <span className="muted small">{nextStepTxt(pi, sessions)}</span>
         </div>
       </div>
       <div className="card pad col gap-s">
         <div className="row between">
-          <span className="strong">{byReps ? 'Powtórzenia trening po treningu' : 'Ciężar roboczy trening po treningu'}</span>
+          <span className="strong">{byReps ? (u === 'time' ? 'Czas trening po treningu' : 'Powtórzenia trening po treningu') : 'Ciężar roboczy trening po treningu'}</span>
           <span className="accent small strong">{cur - pi.baseWeight >= 0 ? '+' : ''}{num(cur - pi.baseWeight)} kg od startu</span>
         </div>
         <Bars points={allPts} />
@@ -91,8 +93,8 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
             return (
               <div className="hist-row" key={h.workoutId}>
                 <span className="muted">{fmtD(h.date, true)}</span>
-                <span className="strong">{h.setsDone}/{h.setsTotal} × {h.reps} @ {fmtW(h.weight, bw)}</span>
-                <span className={'small strong right ' + (up ? 'accent' : 'muted')}>{diff === null ? 'start' : diff > 0 ? '+' + num(diff) + ' kg' : diff < 0 ? num(diff) + ' kg' : rdiff > 0 ? '+' + rdiff + ' powt.' : rdiff < 0 ? rdiff + ' powt.' : 'bez zmian'}</span>
+                <span className="strong">{h.setsDone}/{h.setsTotal} × {A(h.reps)}{h.weight || !(bw || u === 'time') ? ' @ ' + fmtW(h.weight, bw || u === 'time') : ''}</span>
+                <span className={'small strong right ' + (up ? 'accent' : 'muted')}>{diff === null ? 'start' : diff > 0 ? '+' + num(diff) + ' kg' : diff < 0 ? num(diff) + ' kg' : rdiff > 0 ? '+' + rdiff + (u === 'time' ? ' s' : ' powt.') : rdiff < 0 ? rdiff + (u === 'time' ? ' s' : ' powt.') : 'bez zmian'}</span>
                 {note && <span className={'small hist-note ' + (h.result?.full === false || h.result?.feel === 'fail' ? 'warn' : 'muted')}>{note}</span>}
               </div>
             );
