@@ -309,3 +309,16 @@ select.input option, select.input optgroup { background: var(--card); color: var
 .time-chart { display: block; width: 100%; height: auto; }
 @media (max-width: 600px) { .hist-note { max-width: 130px; } }
 .cycle-note { color: #C9CDD3; white-space: pre-wrap; border-left: 2px solid var(--accent); padding-left: 8px; }
+/* wspólny wykres */
+.tc-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.tc-pt-main { fill: var(--accent); stroke: var(--card); stroke-width: 1.5; }
+.tc-pt-hollow { fill: var(--card); stroke: var(--accent); stroke-width: 2; }
+.tc-pt-target { fill: var(--card); stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 3 2; }
+.tc-unit { fill: #8A909A; font-size: 11px; font-weight: 600; }
+.tc-break line { stroke: #8A909A; stroke-width: 1.5; }
+.tc-break-bg { fill: rgba(255, 255, 255, 0.025); }
+.lg-dot.main { background: var(--accent); }
+.lg-ring { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px dashed var(--accent); margin-right: 4px; vertical-align: middle; }
+.lg-dash { display: inline-block; width: 16px; height: 0; border-top: 2px dashed var(--accent); opacity: 0.6; margin-right: 4px; vertical-align: middle; }
+.chips.sm { gap: 6px; }
+.chips.sm .chip { height: 30px; padding: 0 11px; font-size: 13px; border-radius: 15px; }
