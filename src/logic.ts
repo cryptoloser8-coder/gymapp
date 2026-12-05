@@ -1,4 +1,4 @@
-import type { Cycle, Exercise, Freq, Measurement, Plan, PlanItem, ProgMode, Workout, WorkoutSet } from './db';
+import type { Cycle, Exercise, ExerciseResult, Feel, Freq, Measurement, Plan, PlanItem, ProgMode, Workout, WorkoutSet } from './db';
 
 // ---------- formatowanie ----------
 const MON = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
@@ -12,6 +12,16 @@ export const parseNum = (s: string) => {
   return Number.isFinite(v) ? v : NaN;
 };
 export const isBw = (e?: Exercise) => e?.equipment === 'Masa ciała';
+export const musclesOf = (e?: Exercise) => (e ? (e.muscles?.length ? e.muscles : [e.muscle]) : []);
+export const exMeta = (e?: Exercise) => (e ? musclesOf(e).join(', ') + ' · ' + e.equipment : '');
+export const FEEL_OPTIONS: [Feel, string][] = [['easy', 'Lekko'], ['good', 'Dobrze'], ['hard', 'Ciężko'], ['fail', 'Za ciężko']];
+export const FEEL_TXT: Record<Feel, string> = { easy: 'lekko', good: 'dobrze', hard: 'ciężko', fail: 'za ciężko' };
+/** Krótki opis wyniku ćwiczenia, np. „dobrze · pełne serie · notatka”. */
+export function resultTxt(r?: ExerciseResult, withNote = true) {
+  if (!r) return '';
+  return [r.feel ? FEEL_TXT[r.feel] : '', r.full === true ? 'pełne serie' : r.full === false ? 'nie wszystkie serie w pełni' : '', withNote ? r.note ?? '' : '']
+    .filter(Boolean).join(' · ');
+}
 export const fmtW = (w: number, bw?: boolean) => (bw ? (w ? '+' + num(w) + ' kg' : 'Masa ciała') : num(w) + ' kg');
 export const toDate = (s: string) => new Date(s.length <= 10 ? s + 'T12:00:00' : s);
 export const fmtD = (d: Date | string, year = false) => {
@@ -71,6 +81,7 @@ export interface Session {
   setsDone: number;
   setsTotal: number;
   allDone: boolean;
+  result?: ExerciseResult;
   volume: number;
   e1rm: number;
 }
@@ -85,12 +96,12 @@ export function sessionsFor(planItemId: number, sets: WorkoutSet[], workouts: Ma
     if (!byW.has(s.workoutId)) byW.set(s.workoutId, []);
     byW.get(s.workoutId)!.push(s);
   }
-  return [...byW.entries()].map(([wid, arr]) => sessionFromSets(wid, workouts.get(wid)!.startedAt, arr))
+  return [...byW.entries()].map(([wid, arr]) => sessionFromSets(wid, workouts.get(wid)!.startedAt, arr, workouts.get(wid)!.exResults?.[planItemId]))
     .filter((s) => s.setsDone > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export function sessionFromSets(workoutId: number, date: string, arr: WorkoutSet[]): Session {
+export function sessionFromSets(workoutId: number, date: string, arr: WorkoutSet[], result?: ExerciseResult): Session {
   const done = arr.filter((s) => s.done);
   const top = done.reduce((m, s) => Math.max(m, s.weight), 0);
   const topReps = done.filter((s) => s.weight === top).reduce((m, s) => Math.max(m, s.reps), 0);
@@ -101,7 +112,9 @@ export function sessionFromSets(workoutId: number, date: string, arr: WorkoutSet
     targetReps: arr.reduce((m, s) => Math.max(m, s.targetReps), 0),
     setsDone: done.length,
     setsTotal: arr.length,
-    allDone: done.length === arr.length && done.every((s) => s.reps >= s.targetReps),
+    // „pełne serie”: wszystkie odhaczone z docelowymi powtórzeniami, chyba że zaznaczysz, że nie
+    allDone: done.length === arr.length && done.every((s) => s.reps >= s.targetReps) && result?.full !== false,
+    result,
     volume: done.reduce((a, s) => a + s.weight * s.reps, 0),
     e1rm: done.reduce((m, s) => Math.max(m, epley(s.weight, s.reps)), 0)
   };
@@ -114,6 +127,7 @@ export interface Target { weight: number; reps: number; }
 /** Czy reguła „kiedy” każe dziś zrobić krok progresji. */
 function triggered(pi: PlanItem, sessions: Session[], now: Date) {
   const last = sessions[sessions.length - 1];
+  if (last.result?.full === false || last.result?.feel === 'fail') return false; // nie podnosimy po niepełnym ćwiczeniu
   if (pi.freq === 'session') return true;
   if (pi.freq === 'allsets') return last.allDone;
   // co tydzień: od pierwszej sesji na obecnym ciężarze i powtórzeniach minęło >= 6 dni
@@ -231,7 +245,7 @@ export function strengthProgress(sets: WorkoutSet[], workouts: Workout[], scope:
   }
   const out: ExerciseProgress[] = [];
   for (const [exerciseId, m] of byEx) {
-    const sessions = [...m.entries()].map(([wid, arr]) => sessionFromSets(wid, wmap.get(wid)!.startedAt, arr))
+    const sessions = [...m.entries()].map(([wid, arr]) => sessionFromSets(wid, wmap.get(wid)!.startedAt, arr, wmap.get(wid)!.exResults?.[arr[0].planItemId]))
       .filter((s) => s.setsDone > 0).sort((a, b) => a.date.localeCompare(b.date));
     if (!sessions.length) continue;
     const first = sessions[0], last = sessions[sessions.length - 1];

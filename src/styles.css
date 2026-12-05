@@ -200,3 +200,9 @@ h1, h2, h3 { margin: 0; }
 .ex-note-input { margin: 0 16px 14px; width: calc(100% - 32px); }
 .ex-note-add { margin: -6px 16px 8px; }
 .hist-note { grid-column: 1 / -1; font-style: italic; }
+.warn { color: #FFB27A; }
+.result-panel { margin: 0 16px 14px; padding: 14px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.result-line { display: flex; align-items: center; gap: 10px; width: calc(100% - 32px); margin: 0 16px 14px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: transparent; text-align: left; font-size: 13px; color: #C9CDD3; }
+.stepper.sm { height: 40px; }
+.stepper.sm button { width: 40px; }
+.rep-row .stepper { width: 140px; }

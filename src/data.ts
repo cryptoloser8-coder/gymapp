@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { activeCycle } from './logic';
-import { db, type Cycle, type Exercise, type Measurement, type Plan, type PlanItem, type Workout, type WorkoutSet } from './db';
+import { db, EQUIPMENT, type Cycle, type Exercise, type Measurement, type Plan, type PlanItem, type Workout, type WorkoutSet } from './db';
 
 export interface AllData {
   exercises: Exercise[];
@@ -12,20 +12,23 @@ export interface AllData {
   sets: WorkoutSet[];
   measurements: Measurement[];
   exMap: Map<number, Exercise>;
+  equipment: string[];
   wMap: Map<number, Workout>;
 }
 
 /** Cała baza na żywo (aktualizuje się przy każdej zmianie). Dane osobiste są małe, więc wystarczy. */
 export function useData(): AllData | undefined {
   return useLiveQuery(async () => {
-    const [exercises, plans, planItems, cycles, workouts, sets, measurements] = await Promise.all([
+    const [exercises, plans, planItems, cycles, workouts, sets, measurements, eq] = await Promise.all([
       db.exercises.toArray(), db.plans.toArray(), db.planItems.toArray(), db.cycles.toArray(),
-      db.workouts.toArray(), db.sets.toArray(), db.measurements.orderBy('date').toArray()
+      db.workouts.toArray(), db.sets.toArray(), db.measurements.orderBy('date').toArray(), db.equipment.toArray()
     ]);
+    const equipment = [...new Set([...EQUIPMENT, ...eq.map((x) => x.name), ...exercises.map((e) => e.equipment)])];
     planItems.sort((a, b) => a.order - b.order);
     return {
       exercises, plans: plans.filter((p) => !p.archived).concat(plans.filter((p) => p.archived)), planItems, cycles, workouts, sets, measurements,
       exMap: new Map(exercises.map((e) => [e.id, e])),
+      equipment,
       wMap: new Map(workouts.map((w) => [w.id, w]))
     };
   });

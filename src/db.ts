@@ -6,9 +6,24 @@ import Dexie, { type EntityTable } from 'dexie';
 export interface Exercise {
   id: number;
   name: string;
-  muscle: string;
+  muscle: string; // główna partia (= muscles[0])
+  muscles?: string[]; // wszystkie partie, które ćwiczenie angażuje
   equipment: string;
   custom?: boolean;
+}
+
+/** Sprzęt: lista domyślna + dodany przez Ciebie. */
+export interface Equipment {
+  id: number;
+  name: string;
+}
+
+export type Feel = 'easy' | 'good' | 'hard' | 'fail';
+/** Podsumowanie ćwiczenia po jego skończeniu w treningu. */
+export interface ExerciseResult {
+  feel?: Feel; // jak poszło
+  full?: boolean; // czy wszystkie serie zrobione w pełni
+  note?: string;
 }
 
 /** Plan / szablon treningu. */
@@ -64,7 +79,8 @@ export interface Workout {
   startedAt: string; // ISO
   endedAt?: string | null; // null = w toku
   note?: string; // notatka do całego treningu
-  exNotes?: Record<number, string>; // notatki do ćwiczeń w tym treningu (klucz: planItemId)
+  exResults?: Record<number, ExerciseResult>; // podsumowanie ćwiczeń w tym treningu (klucz: planItemId)
+  exNotes?: Record<number, string>; // stare notatki (wersja 2), przeniesione do exResults
 }
 
 /** Pojedyncza seria w treningu. */
@@ -96,6 +112,7 @@ export const db = new Dexie('dziennik-silowni') as Dexie & {
   workouts: EntityTable<Workout, 'id'>;
   sets: EntityTable<WorkoutSet, 'id'>;
   measurements: EntityTable<Measurement, 'id'>;
+  equipment: EntityTable<Equipment, 'id'>;
 };
 
 db.version(1).stores({
@@ -127,7 +144,7 @@ db.version(2).stores({
   await tx.table('workouts').toCollection().modify((w) => { if (w.cycleId == null) w.cycleId = cid; });
 });
 
-export const MUSCLES = ['Klatka', 'Plecy', 'Nogi', 'Barki', 'Ramiona', 'Brzuch'];
+export const MUSCLES = ['Klatka', 'Plecy', 'Nogi', 'Pośladki', 'Barki', 'Biceps', 'Triceps', 'Przedramiona', 'Ramiona', 'Brzuch', 'Łydki'];
 export const EQUIPMENT = ['Sztanga', 'Hantle', 'Maszyna', 'Wyciąg', 'Masa ciała'];
 
 const SEED_EXERCISES: Omit<Exercise, 'id'>[] = [
@@ -147,8 +164,27 @@ const SEED_EXERCISES: Omit<Exercise, 'id'>[] = [
   { name: 'Deska', muscle: 'Brzuch', equipment: 'Masa ciała' }
 ];
 
+// Wersja 3: kilka partii na ćwiczenie, własny sprzęt, podsumowanie ćwiczenia w treningu.
+db.version(3).stores({
+  exercises: '++id, name, muscle, *muscles',
+  equipment: '++id, &name'
+}).upgrade(async (tx) => {
+  await tx.table('exercises').toCollection().modify((e) => { if (!e.muscles) e.muscles = [e.muscle]; });
+  const used = new Set<string>(EQUIPMENT);
+  (await tx.table('exercises').toArray()).forEach((e) => used.add(e.equipment));
+  await tx.table('equipment').bulkAdd([...used].map((name) => ({ name })));
+  await tx.table('workouts').toCollection().modify((w) => {
+    if (!w.exNotes) return;
+    const r = { ...(w.exResults ?? {}) };
+    for (const [k, v] of Object.entries(w.exNotes as Record<string, string>)) if (v) r[Number(k)] = { ...(r[Number(k)] ?? {}), note: v };
+    w.exResults = r;
+    delete w.exNotes;
+  });
+});
+
 db.on('populate', async (tx) => {
-  await tx.table('exercises').bulkAdd(SEED_EXERCISES);
+  await tx.table('exercises').bulkAdd(SEED_EXERCISES.map((e) => ({ ...e, muscles: [e.muscle] })));
+  await tx.table('equipment').bulkAdd(EQUIPMENT.map((name) => ({ name })));
 });
 
 /** Przykładowe plany z makiety (wczytywane na życzenie z pustego ekranu). */
@@ -194,4 +230,4 @@ export async function loadSamplePlans() {
   });
 }
 
-export const ALL_TABLES = ['exercises', 'plans', 'planItems', 'cycles', 'workouts', 'sets', 'measurements'] as const;
+export const ALL_TABLES = ['exercises', 'equipment', 'plans', 'planItems', 'cycles', 'workouts', 'sets', 'measurements'] as const;
