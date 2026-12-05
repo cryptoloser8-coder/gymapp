@@ -206,3 +206,7 @@ h1, h2, h3 { margin: 0; }
 .stepper.sm { height: 40px; }
 .stepper.sm button { width: 40px; }
 .rep-row .stepper { width: 140px; }
+/* Na komputerze (mysz) paski chipów zawijają się do kolejnych linii zamiast przewijać w bok. */
+@media (hover: hover) and (pointer: fine) {
+  .scroll-x { flex-wrap: wrap; overflow-x: visible; margin: 0; padding: 0; }
+}
