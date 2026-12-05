@@ -6,7 +6,6 @@ import {
 } from '../logic';
 import { DEFAULT_REST_KEY, defaultRest } from '../timer';
 import { Chip, TopBar } from '../components/ui';
-import SyncCard from '../components/SyncCard';
 
 /** Tekst dla AI: plany, progres (całość + aktywny cykl) i pomiary. */
 export function aiSummary(data: AllData) {
@@ -115,8 +114,7 @@ export default function Export({ data }: { data: AllData }) {
 
   return (
     <div className="page">
-      <TopBar title="Eksport, AI i synchronizacja" backTo="progress" />
-      <SyncCard />
+      <TopBar title="Eksport i AI" backTo="progress" />
       <section className="card pad col gap">
         <span className="strong">Podsumowanie dla AI</span>
         <span className="muted small">Gotowy tekst do wklejenia w czat z AI: plany, progres siłowy (całość i aktywny cykl) i pomiary.</span>

@@ -3,18 +3,35 @@ import { selectCycle, useSelectedCycle, type AllData } from '../data';
 import { loadSamplePlans } from '../db';
 import { duration, fmtD, fmtDay, fmtLong, pluralEx, pluralSets } from '../logic';
 import { nav } from '../router';
+import { useState } from 'react';
+import { syncConfigured, useSync } from '../sync';
 import { Empty, Icon, ICONS } from '../components/ui';
 
 /** Ekran główny: wybrany cykl → jego treningi → start. */
 export default function Home({ data }: { data: AllData }) {
   const { plans, planItems, workouts, sets, exMap } = data;
   const cycle = useSelectedCycle(data);
+  const sync = useSync();
+  const [hideLogin, setHideLogin] = useState(() => localStorage.getItem('hide-login') === '1');
+  const loginBanner = syncConfigured && !sync.session && !hideLogin && (
+    <div className="card pad login-banner">
+      <span className="col grow">
+        <span className="strong">Zaloguj się, żeby mieć dane na wszystkich urządzeniach</span>
+        <span className="muted small">Bez hasła: dostaniesz link na maila. Twoje dane widzisz tylko Ty.</span>
+      </span>
+      <span className="row gap">
+        <button className="btn primary sm" onClick={() => nav('account')}>Zaloguj</button>
+        <button className="btn ghost sm" onClick={() => { localStorage.setItem('hide-login', '1'); setHideLogin(true); }}>Później</button>
+      </span>
+    </div>
+  );
   const live = workouts.find((w) => !w.endedAt);
 
   if (!cycle) {
     return (
       <div className="page">
         <header className="page-head"><div><span className="muted small">{fmtLong()}</span><h1 className="h-title">Treningi</h1></div></header>
+        {loginBanner}
         <Empty>
           Zacznij od cyklu treningowego, np. 3–4 treningi w tygodniu. W cyklu dodasz treningi (A, B, C…), a w nich ćwiczenia z progresją.
           <div className="row gap wrap">
@@ -50,6 +67,7 @@ export default function Home({ data }: { data: AllData }) {
         </div>
         <button className="btn ghost sm" onClick={() => nav('measure')}>+ Pomiar ciała</button>
       </header>
+      {loginBanner}
 
       <button className="card cycle-card" onClick={() => nav('cycles')}>
         <span className="col grow">
