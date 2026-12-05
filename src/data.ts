@@ -1,4 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useState } from 'react';
+import { activeCycle } from './logic';
 import { db, type Cycle, type Exercise, type Measurement, type Plan, type PlanItem, type Workout, type WorkoutSet } from './db';
 
 export interface AllData {
@@ -27,4 +29,23 @@ export function useData(): AllData | undefined {
       wMap: new Map(workouts.map((w) => [w.id, w]))
     };
   });
+}
+
+const SEL_KEY = 'cycle-selected';
+const listeners = new Set<() => void>();
+/** Wybierz cykl, w którym pracujesz (zapamiętywane w przeglądarce). */
+export function selectCycle(id: number) {
+  localStorage.setItem(SEL_KEY, String(id));
+  listeners.forEach((l) => l());
+}
+/** Wybrany cykl: ten, który wybrałeś, a gdy brak, trwający. */
+export function useSelectedCycle(data: AllData | undefined) {
+  const [sel, setSel] = useState(() => Number(localStorage.getItem(SEL_KEY)) || 0);
+  useEffect(() => {
+    const on = () => setSel(Number(localStorage.getItem(SEL_KEY)) || 0);
+    listeners.add(on);
+    return () => { listeners.delete(on); };
+  }, []);
+  if (!data) return undefined;
+  return data.cycles.find((c) => c.id === sel) ?? activeCycle(data.cycles);
 }

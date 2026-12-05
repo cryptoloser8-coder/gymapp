@@ -147,25 +147,24 @@ export function resolveScope(scope: Scope, workouts: Workout[], plans: Plan[], c
   if (scope.kind === 'cycle') {
     const c = cycles.find((x) => x.id === scope.id);
     if (!c) return { label: 'Cykl', workoutIds: new Set() };
-    const ws = finished.filter((w) => inCycle(w, c));
+    const ws = finished.filter((w) => inCycle(w, c, plans));
     return { label: c.name, from: c.startDate, to: c.endDate ?? null, workoutIds: new Set(ws.map((w) => w.id)) };
   }
   return { label: 'Całość', workoutIds: new Set(finished.map((w) => w.id)) };
 }
 
-export function inCycle(w: Workout, c: Cycle) {
-  // Cykl to zakres dat (opcjonalnie jednego planu), więc nakładające się cykle działają razem.
-  const d = dayOf(w.startedAt);
-  if (d < c.startDate) return false;
-  if (c.endDate && d > c.endDate) return false;
-  if (c.planId && w.planId !== c.planId) return false;
-  return true;
+export function inCycle(w: Workout, c: Cycle, plans?: Plan[]) {
+  if (w.cycleId != null) return w.cycleId === c.id;
+  return plans?.find((p) => p.id === w.planId)?.cycleId === c.id;
 }
 
+/** Trwający cykl (wg dat); gdy brak, ostatnio rozpoczęty. */
 export function activeCycle(cycles: Cycle[]) {
   const t = todayStr();
-  return cycles.filter((c) => c.startDate <= t && (!c.endDate || c.endDate >= t)).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+  const sorted = [...cycles].sort((a, b) => b.startDate.localeCompare(a.startDate) || b.id - a.id);
+  return sorted.find((c) => c.startDate <= t && (!c.endDate || c.endDate >= t)) ?? sorted.find((c) => !c.endDate) ?? sorted[0];
 }
+export const isCycleOpen = (c: Cycle) => !c.endDate || c.endDate >= todayStr();
 
 export interface ExerciseProgress {
   exerciseId: number;

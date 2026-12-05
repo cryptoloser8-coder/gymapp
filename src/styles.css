@@ -191,3 +191,7 @@ h1, h2, h3 { margin: 0; }
 .rt-btns { display: flex; gap: 6px; }
 .rt-btns button { height: 40px; min-width: 48px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); font-weight: 600; }
 .rt-btns .rt-main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); min-width: 80px; }
+
+.nav-cycle { display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: none; padding: 4px 12px 8px; }
+.cycle-card { display: flex; align-items: center; gap: 12px; padding: 16px; text-align: left; }
+.tpl.next { border-color: var(--accent); }

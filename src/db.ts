@@ -14,6 +14,7 @@ export interface Exercise {
 /** Plan / szablon treningu. */
 export interface Plan {
   id: number;
+  cycleId: number; // trening należy do cyklu
   name: string;
   createdAt: string; // ISO
   archived?: boolean;
@@ -36,14 +37,15 @@ export interface PlanItem {
   startDate: string; // YYYY-MM-DD
 }
 
-/** Cykl treningowy: osobny widok postępu od daty startu. */
+/** Cykl treningowy (blok, np. 3–4 treningi w tygodniu). Zawiera treningi, a te ćwiczenia. */
 export interface Cycle {
   id: number;
   name: string;
-  planId?: number | null;
+  perWeek?: number; // ile treningów w tygodniu
   startDate: string; // YYYY-MM-DD
   endDate?: string | null; // YYYY-MM-DD, null = trwa
   note?: string;
+  planId?: number | null; // pole z wersji 1, nieużywane
 }
 
 /** Wykonany (lub trwający) trening. */
@@ -97,6 +99,25 @@ db.version(1).stores({
   measurements: '++id, date'
 });
 
+// Wersja 2: hierarchia cykl → treningi. Stare plany trafiają do jednego cyklu.
+db.version(2).stores({
+  plans: '++id, name, cycleId',
+  cycles: '++id, startDate'
+}).upgrade(async (tx) => {
+  const plans = await tx.table('plans').toArray();
+  if (!plans.length) return;
+  const cycles = await tx.table('cycles').toArray();
+  let cid: number;
+  if (cycles.length) {
+    cid = cycles.sort((a, b) => b.startDate.localeCompare(a.startDate))[0].id;
+  } else {
+    const first = plans.map((p) => p.createdAt).sort()[0] ?? new Date().toISOString();
+    cid = (await tx.table('cycles').add({ name: 'Cykl 1', startDate: first.slice(0, 10), endDate: null, perWeek: plans.length })) as number;
+  }
+  await tx.table('plans').toCollection().modify((p) => { if (p.cycleId == null) p.cycleId = cid; });
+  await tx.table('workouts').toCollection().modify((w) => { if (w.cycleId == null) w.cycleId = cid; });
+});
+
 export const MUSCLES = ['Klatka', 'Plecy', 'Nogi', 'Barki', 'Ramiona', 'Brzuch'];
 export const EQUIPMENT = ['Sztanga', 'Hantle', 'Maszyna', 'Wyciąg', 'Masa ciała'];
 
@@ -146,9 +167,10 @@ export async function loadSamplePlans() {
       ['Wypychanie nóg na suwnicy', 3, 12, 120, 5]
     ]]
   ];
-  await db.transaction('rw', db.plans, db.planItems, async () => {
+  return db.transaction('rw', db.plans, db.planItems, db.cycles, async () => {
+    const cycleId = (await db.cycles.add({ name: 'Push / Pull / Nogi', perWeek: 3, startDate: today, endDate: null } as Cycle)) as number;
     for (const [name, items] of plans) {
-      const planId = await db.plans.add({ name, createdAt: new Date().toISOString() } as Plan);
+      const planId = await db.plans.add({ cycleId, name, createdAt: new Date().toISOString() } as Plan);
       let order = 0;
       for (const [exName, sets, reps, base, step] of items) {
         const exerciseId = byName(exName);
@@ -159,6 +181,7 @@ export async function loadSamplePlans() {
         } as PlanItem);
       }
     }
+    return cycleId;
   });
 }
 
