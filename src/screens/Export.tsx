@@ -6,6 +6,7 @@ import {
 } from '../logic';
 import { DEFAULT_REST_KEY, defaultRest } from '../timer';
 import { Chip, TopBar } from '../components/ui';
+import SyncCard from '../components/SyncCard';
 
 /** Tekst dla AI: plany, progres (całość + aktywny cykl) i pomiary. */
 export function aiSummary(data: AllData) {
@@ -114,7 +115,8 @@ export default function Export({ data }: { data: AllData }) {
 
   return (
     <div className="page">
-      <TopBar title="Eksport i AI" backTo="progress" />
+      <TopBar title="Eksport, AI i synchronizacja" backTo="progress" />
+      <SyncCard />
       <section className="card pad col gap">
         <span className="strong">Podsumowanie dla AI</span>
         <span className="muted small">Gotowy tekst do wklejenia w czat z AI: plany, progres siłowy (całość i aktywny cykl) i pomiary.</span>
@@ -135,7 +137,7 @@ export default function Export({ data }: { data: AllData }) {
 
       <section className="card pad col gap">
         <span className="strong">Połącz agenta AI</span>
-        <span className="muted small">Następny krok: serwer MCP, przez który agent (np. Claude) będzie czytał Twoje treningi i pomiary, a za Twoją zgodą zmieniał plan i progresję. Dane są teraz tylko w tej przeglądarce, więc do tego potrzebny będzie mały serwer z synchronizacją. Na razie użyj tekstu powyżej albo pliku JSON.</span>
+        <span className="muted small">Następny krok: serwer MCP, przez który agent (np. Claude) będzie czytał Twoje treningi i pomiary, a za Twoją zgodą zmieniał plan i progresję. Synchronizacja z Supabase jest już podstawą, do której agent się podłączy. Na razie użyj tekstu powyżej albo pliku JSON.</span>
       </section>
 
       <section className="card pad col gap">
@@ -144,7 +146,7 @@ export default function Export({ data }: { data: AllData }) {
           <span className="label">Domyślna przerwa dla nowych ćwiczeń</span>
           <div className="chips wrap">{[60, 90, 120, 180].map((v) => <Chip key={v} active={rest === v} onClick={() => { localStorage.setItem(DEFAULT_REST_KEY, String(v)); setRest(v); }}>{v} s</Chip>)}</div>
         </div>
-        <span className="muted small">Dane są zapisane lokalnie w tej przeglądarce. Rób czasem kopię JSON, zwłaszcza przed czyszczeniem danych przeglądarki.</span>
+        <span className="muted small">Dane są zapisane w tej przeglądarce, a po zalogowaniu także w Twojej chmurze Supabase. Kopia JSON i tak się przyda.</span>
       </section>
     </div>
   );

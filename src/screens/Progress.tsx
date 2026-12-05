@@ -35,7 +35,7 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
     <div className="page">
       <header className="page-head">
         <h1 className="h-title">Postępy</h1>
-        <button className="btn ghost sm" onClick={() => nav('export')}>Eksport / AI</button>
+        <button className="btn ghost sm" onClick={() => nav('export')}>Eksport / Sync</button>
       </header>
 
       <div className="field">
