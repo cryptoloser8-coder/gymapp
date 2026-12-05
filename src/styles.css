@@ -254,8 +254,8 @@ select.input option, select.input optgroup { background: var(--card); color: var
 .body-hero { display: grid; gap: 12px; }
 @media (min-width: 900px) { .body-hero { grid-template-columns: minmax(300px, 420px) 1fr; align-items: start; } }
 .body-fig { width: 100%; max-width: 460px; height: auto; margin: 0 auto; display: block; touch-action: manipulation; }
-.fig-body > * { fill: #2A2E35; stroke: #3A3F47; stroke-width: 1.5; }
-.fig-lead { stroke: #4A4F57; stroke-width: 1; stroke-dasharray: 3 3; }
+.fig-dot { filter: drop-shadow(0 0 4px rgba(0,0,0,.8)); }
+.fig-lead { stroke: #7A808A; stroke-width: 1; stroke-dasharray: 3 3; }
 .fig-dot { fill: currentColor; stroke: var(--card); stroke-width: 2; }
 .fig-name { fill: var(--muted); font-size: 12px; font-weight: 500; }
 .fig-val { fill: var(--text); font-size: 15px; font-weight: 700; }
