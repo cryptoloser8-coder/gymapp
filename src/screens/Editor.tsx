@@ -11,17 +11,18 @@ import { ExerciseList } from './Library';
 type Mode = { m: 'list' } | { m: 'pick' } | { m: 'item'; idx: number | null; draft: ItemForm };
 interface ItemForm { exerciseId: number; sets: number; reps: number; weight: string; step: number; freq: Freq; restSec: number; }
 
-export default function Editor({ data, planId }: { data: AllData; planId: number | null }) {
+export default function Editor({ data, planId, cycleId: cycleIn }: { data: AllData; planId: number | null; cycleId?: number }) {
   const plan = planId != null ? data.plans.find((p) => p.id === planId) : undefined;
-  const [name, setName] = useState(plan?.name ?? 'Nowy trening');
+  const cycleId = plan?.cycleId ?? cycleIn;
+  const cycle = data.cycles.find((c) => c.id === cycleId);
+  const [name, setName] = useState(plan?.name ?? 'Trening ' + 'ABCDEFGHIJ'[Math.min(9, data.plans.filter((p) => p.cycleId === cycleId && !p.archived).length)]);
   const [items, setItems] = useState<DraftItem[]>(() => data.planItems.filter((i) => i.planId === planId).map((i) => ({ ...i })));
   const [mode, setMode] = useState<Mode>({ m: 'list' });
-  const [newCycle, setNewCycle] = useState(planId == null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { window.scrollTo(0, 0); }, [mode.m]);
 
-  if (planId != null && !plan) return <div className="page"><TopBar title="Nie znaleziono planu" backTo="" /></div>;
+  if ((planId != null && !plan) || cycleId == null) return <div className="page"><TopBar title="Nie znaleziono treningu" backTo="" /></div>;
 
   if (mode.m === 'pick') {
     return <ExerciseList data={data} title="Dodaj do planu" inPlan={new Set(items.map((i) => i.exerciseId))} onBack={() => setMode({ m: 'list' })}
@@ -46,7 +47,7 @@ export default function Editor({ data, planId }: { data: AllData; planId: number
   };
   const save = async () => {
     setBusy(true);
-    const id = await savePlan(planId, name.trim() || 'Trening', items, newCycle);
+    const id = await savePlan(planId, cycleId, name.trim() || 'Trening', items);
     setBusy(false);
     if (planId == null) nav(''); else back('');
     return id;
@@ -54,8 +55,8 @@ export default function Editor({ data, planId }: { data: AllData; planId: number
 
   return (
     <div className="page">
-      <TopBar title={planId == null ? 'Nowy trening' : 'Edytuj trening'} backTo="" right={planId != null ? (
-        <button className="icon-btn" aria-label="Usuń plan" onClick={async () => { if (confirmDelete()) { await deletePlan(planId); nav(''); } }}><Icon d={ICONS.trash} /></button>
+      <TopBar title={planId == null ? 'Nowy trening' : 'Edytuj trening'} sub={cycle ? 'Cykl: ' + cycle.name : undefined} backTo="" right={planId != null ? (
+        <button className="icon-btn" aria-label="Usuń trening" onClick={async () => { if (confirmDelete()) { await deletePlan(planId); nav(''); } }}><Icon d={ICONS.trash} /></button>
       ) : undefined} />
       <label className="field">
         <span className="label">Nazwa treningu</span>
@@ -86,10 +87,6 @@ export default function Editor({ data, planId }: { data: AllData; planId: number
       <p className="note">Dotknij ćwiczenia, aby zmienić serie, ciężar startowy, progresję lub przerwę w tym planie.</p>
       <button className="btn dashed block" onClick={() => setMode({ m: 'pick' })}>+ Dodaj ćwiczenie z biblioteki</button>
 
-      <label className="check">
-        <input type="checkbox" checked={newCycle} onChange={(e) => setNewCycle(e.target.checked)} />
-        <span><b>Zacznij nowy cykl od dziś</b><br /><span className="muted small">Postęp tego planu liczy się wtedy osobno, od zera. Postęp całościowy zostaje.</span></span>
-      </label>
 
       <div className="sticky-foot"><button className="btn primary block" disabled={busy} onClick={save}>Zapisz szablon</button></div>
     </div>
@@ -97,7 +94,7 @@ export default function Editor({ data, planId }: { data: AllData; planId: number
 }
 
 function confirmDelete() {
-  return window.confirm('Usunąć ten plan? Jeśli ma historię treningów, zostanie zarchiwizowany, a postępy zostaną.');
+  return window.confirm('Usunąć ten trening z cyklu? Jeśli ma historię, zostanie zarchiwizowany, a postępy zostaną.');
 }
 
 function PlanItemForm({ data, ctx, form, isNew, onBack, onSave }: {

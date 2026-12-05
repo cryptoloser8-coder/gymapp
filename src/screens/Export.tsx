@@ -10,8 +10,10 @@ import { Chip, TopBar } from '../components/ui';
 /** Tekst dla AI: plany, progres (całość + aktywny cykl) i pomiary. */
 export function aiSummary(data: AllData) {
   const L: string[] = ['# Dziennik siłowni: eksport (' + fmtLongY() + ')', ''];
-  L.push('## Plany (ciężar na dziś, progresja ustawiona w planie)');
-  data.plans.filter((p) => !p.archived).forEach((p) => {
+  const ac0 = activeCycle(data.cycles);
+  const cyc = ac0 ? [ac0] : [];
+  L.push('## Treningi w cyklu' + (ac0 ? ' „' + ac0.name + '” (od ' + fmtD(ac0.startDate, true) + (ac0.perWeek ? ', ' + ac0.perWeek + '× w tygodniu' : '') + ')' : '') + ': ciężar na dziś i progresja');
+  data.plans.filter((p) => !p.archived && cyc.some((c) => c.id === p.cycleId)).forEach((p) => {
     L.push('### ' + p.name);
     data.planItems.filter((i) => i.planId === p.id).forEach((i) => {
       const e = data.exMap.get(i.exerciseId);

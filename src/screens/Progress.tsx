@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { startCycle } from '../actions';
 import type { AllData } from '../data';
 import { db } from '../db';
+import { CycleActions } from './Cycles';
 import {
-  activeCycle, fmtD, fmtW, isBw, measInScope, measureKeys, num, pluralWorkouts, resolveScope, strengthProgress, todayStr, type Scope
+  activeCycle, fmtD, fmtW, isBw, measInScope, measureKeys, num, pluralWorkouts, resolveScope, strengthProgress, type Scope
 } from '../logic';
 import { nav } from '../router';
 import { Chip, Empty, LineChart, Spark } from '../components/ui';
@@ -17,10 +17,11 @@ const scopePath = (s: Scope) => (s.kind === 'all' ? 'progress' : 'progress/' + s
 
 export default function Progress({ data, scope, seg: segIn }: { data: AllData; scope: Scope; seg?: string }) {
   const [seg, setSeg] = useState(segIn === 'body' ? 'body' : 'strength');
-  const [newCyc, setNewCyc] = useState(false);
   const info = resolveScope(scope, data.workouts, data.plans, data.cycles);
   const cycles = [...data.cycles].sort((a, b) => b.startDate.localeCompare(a.startDate));
-  const usedPlans = data.plans.filter((p) => data.workouts.some((w) => w.planId === p.id && w.endedAt));
+  const scopeCycleId = scope.kind === 'cycle' ? scope.id : scope.kind === 'plan' ? data.plans.find((p) => p.id === scope.id)?.cycleId : undefined;
+  const scopeCycle = data.cycles.find((c) => c.id === scopeCycleId);
+  const cyclePlans = scopeCycle ? data.plans.filter((p) => p.cycleId === scopeCycle.id) : [];
   const ac = activeCycle(data.cycles);
   const sameScope = (s: Scope) => s.kind === scope.kind && (s.kind === 'all' || (s as { id: number }).id === (scope as { id: number }).id);
 
@@ -38,23 +39,34 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
       </header>
 
       <div className="field">
-        <div className="row between"><span className="label">Zakres postępu</span><button className="link small" onClick={() => setNewCyc(true)}>+ Nowy cykl</button></div>
+        <div className="row between"><span className="label">Zakres postępu</span><button className="link small" onClick={() => nav('cycles/new')}>+ Nowy cykl</button></div>
         <div className="chips scroll-x">
           <Chip active={scope.kind === 'all'} onClick={() => nav('progress')}>Całość</Chip>
           {cycles.map((c) => (
-            <Chip key={'c' + c.id} active={sameScope({ kind: 'cycle', id: c.id })} onClick={() => nav(scopePath({ kind: 'cycle', id: c.id }))}>
+            <Chip key={'c' + c.id} active={c.id === scopeCycleId} onClick={() => nav(scopePath({ kind: 'cycle', id: c.id }))}>
               {c.id === ac?.id ? '● ' : ''}Cykl: {c.name}
             </Chip>
-          ))}
-          {usedPlans.map((p) => (
-            <Chip key={'p' + p.id} active={sameScope({ kind: 'plan', id: p.id })} onClick={() => nav(scopePath({ kind: 'plan', id: p.id }))}>Plan: {p.name}</Chip>
           ))}
         </div>
       </div>
 
-      {newCyc && <NewCycle data={data} onClose={() => setNewCyc(false)} />}
-
-      {scope.kind === 'cycle' && <CycleBar data={data} id={scope.id} />}
+      {scopeCycle && (
+        <div className="card pad col gap">
+          <div className="row between wrap gap">
+            <span className="col">
+              <span className="strong">Cykl: {scopeCycle.name}</span>
+              <span className="muted small">{fmtD(scopeCycle.startDate, true)} – {scopeCycle.endDate ? fmtD(scopeCycle.endDate, true) : 'trwa'}{scopeCycle.perWeek ? ' · ' + scopeCycle.perWeek + '× w tygodniu' : ''}</span>
+            </span>
+            <CycleActions data={data} id={scopeCycle.id} />
+          </div>
+          {cyclePlans.length > 1 && (
+            <div className="chips wrap">
+              <Chip active={scope.kind === 'cycle'} onClick={() => nav(scopePath({ kind: 'cycle', id: scopeCycle.id }))}>Cały cykl</Chip>
+              {cyclePlans.map((p) => <Chip key={p.id} active={sameScope({ kind: 'plan', id: p.id })} onClick={() => nav(scopePath({ kind: 'plan', id: p.id }))}>{p.name}</Chip>)}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="stat-grid wide4">
         <div className="stat"><span className="muted small">{info.label}</span><span className="strong">{info.from ? 'od ' + fmtD(info.from, true) : 'od początku'}</span><span className="muted small">{info.to ? 'do ' + fmtD(info.to, true) : 'trwa'}</span></div>
@@ -130,49 +142,6 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
           ) : <Empty>Brak pomiarów w tym zakresie.</Empty>}
         </div>
       )}
-    </div>
-  );
-}
-
-function CycleBar({ data, id }: { data: AllData; id: number }) {
-  const c = data.cycles.find((x) => x.id === id);
-  if (!c) return null;
-  const plan = c.planId ? data.plans.find((p) => p.id === c.planId) : null;
-  return (
-    <div className="card pad row between wrap gap">
-      <span className="col">
-        <span className="strong">Cykl: {c.name}</span>
-        <span className="muted small">{plan ? 'Plan ' + plan.name + ' · ' : 'Wszystkie plany · '}{fmtD(c.startDate, true)} – {c.endDate ? fmtD(c.endDate, true) : 'trwa'}</span>
-      </span>
-      <span className="row gap">
-        {!c.endDate && <button className="btn sm" onClick={() => db.cycles.update(c.id, { endDate: todayStr() })}>Zakończ cykl</button>}
-        <button className="btn ghost sm" onClick={async () => { if (window.confirm('Usunąć ten cykl? Treningi zostają, znika tylko osobny widok postępu.')) { await db.workouts.where('cycleId').equals(c.id).modify({ cycleId: null }); await db.cycles.delete(c.id); nav('progress'); } }}>Usuń</button>
-      </span>
-    </div>
-  );
-}
-
-function NewCycle({ data, onClose }: { data: AllData; onClose: () => void }) {
-  const [name, setName] = useState('Cykl ' + (data.cycles.length + 1));
-  const [planId, setPlanId] = useState<number | null>(null);
-  const [start, setStart] = useState(todayStr());
-  return (
-    <div className="card pad col gap">
-      <span className="strong">Nowy cykl treningowy</span>
-      <p className="muted small">Od daty startu postęp liczy się osobno, od zera. Postęp całościowy zostaje bez zmian. Trwający cykl tego samego planu zakończy się dzień wcześniej.</p>
-      <label className="field"><span className="label">Nazwa</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <div className="field">
-        <span className="label">Dotyczy</span>
-        <div className="chips wrap">
-          <Chip active={planId === null} onClick={() => setPlanId(null)}>Wszystkich planów</Chip>
-          {data.plans.filter((p) => !p.archived).map((p) => <Chip key={p.id} active={planId === p.id} onClick={() => setPlanId(p.id)}>{p.name}</Chip>)}
-        </div>
-      </div>
-      <label className="field"><span className="label">Start</span><input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-      <div className="row gap">
-        <button className="btn primary" onClick={async () => { const id = await startCycle(name.trim() || 'Cykl', planId, start); onClose(); nav('progress/cycle/' + id); }}>Zacznij cykl</button>
-        <button className="btn ghost" onClick={onClose}>Anuluj</button>
-      </div>
     </div>
   );
 }

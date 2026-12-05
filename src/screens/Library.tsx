@@ -18,7 +18,7 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
 
   const currentWeight = (e: Exercise) => {
-    const pi = data.planItems.find((i) => i.exerciseId === e.id && !data.plans.find((p) => p.id === i.planId)?.archived);
+    const pi = data.planItems.filter((i) => i.exerciseId === e.id && !data.plans.find((p) => p.id === i.planId)?.archived).sort((a, b) => b.id - a.id)[0];
     if (!pi) return '';
     return fmtW(targetWeight(pi, sessionsFor(pi.id, data.sets, data.wMap)), isBw(e));
   };

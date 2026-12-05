@@ -7,7 +7,7 @@ import { Bars, Chip, TopBar } from '../components/ui';
 /** Szczegóły ćwiczenia: ciężar na dziś, progresja w planie, wykres i historia. */
 export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { data: AllData; exerciseId: number; planItemId?: number; compact?: boolean }) {
   const e = data.exMap.get(exerciseId);
-  const items = data.planItems.filter((i) => i.exerciseId === exerciseId);
+  const items = data.planItems.filter((i) => i.exerciseId === exerciseId).sort((a, b) => b.id - a.id);
   const [sel, setSel] = useState<number | undefined>(planItemId);
   const pi = items.find((i) => i.id === (planItemId ?? sel)) ?? items.find((i) => !data.plans.find((p) => p.id === i.planId)?.archived) ?? items[0];
   if (!e) return <div className="empty">Nie znaleziono ćwiczenia.</div>;
@@ -38,7 +38,7 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
     <div className="col gap">
       {items.length > 1 && !planItemId && (
         <div className="chips wrap">
-          {items.map((i) => <Chip key={i.id} active={i.id === pi.id} onClick={() => setSel(i.id)}>{data.plans.find((p) => p.id === i.planId)?.name ?? 'Plan'}</Chip>)}
+          {items.map((i) => <Chip key={i.id} active={i.id === pi.id} onClick={() => setSel(i.id)}>{(() => { const p = data.plans.find((x) => x.id === i.planId); const c = data.cycles.find((x) => x.id === p?.cycleId); return (p?.name ?? 'Trening') + (c ? ' · ' + c.name : ''); })()}</Chip>)}
         </div>
       )}
       <div className={'stat-grid' + (compact ? '' : ' wide4')}>
@@ -53,7 +53,7 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
           <span className="muted small">{n ? weeks + ' tyg. · ' + n + ' treningów' : 'zaczynasz dziś'}</span>
         </div>
         <div className="stat">
-          <span className="muted small">Progresja w planie {plan?.name}</span>
+          <span className="muted small">Progresja w {plan?.name}</span>
           <span className="strong">{pi.step ? '+' + num(pi.step) + ' kg' : 'Brak'}</span>
           <span className="muted small">{pi.step ? FREQ_TXT[pi.freq] : 'stały ciężar'}</span>
         </div>

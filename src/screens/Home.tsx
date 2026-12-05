@@ -1,24 +1,45 @@
 import { startWorkout } from '../actions';
-import type { AllData } from '../data';
+import { selectCycle, useSelectedCycle, type AllData } from '../data';
 import { loadSamplePlans } from '../db';
-import { activeCycle, duration, fmtDay, fmtLong, fmtD, pluralEx, pluralSets } from '../logic';
+import { duration, fmtD, fmtDay, fmtLong, pluralEx, pluralSets } from '../logic';
 import { nav } from '../router';
-import { Empty } from '../components/ui';
+import { Empty, Icon, ICONS } from '../components/ui';
 
+/** Ekran główny: wybrany cykl → jego treningi → start. */
 export default function Home({ data }: { data: AllData }) {
-  const { plans, planItems, workouts, sets, exMap, cycles } = data;
-  const active = plans.filter((p) => !p.archived);
+  const { plans, planItems, workouts, sets, exMap } = data;
+  const cycle = useSelectedCycle(data);
   const live = workouts.find((w) => !w.endedAt);
-  const done = workouts.filter((w) => w.endedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-  const cyc = activeCycle(cycles);
 
-  // następny w planie: plan, który najdłużej czekał
-  const lastByPlan = new Map<number, string>();
-  done.forEach((w) => { if (!lastByPlan.has(w.planId)) lastByPlan.set(w.planId, w.startedAt); });
-  const next = [...active].filter((p) => planItems.some((i) => i.planId === p.id))
-    .sort((a, b) => (lastByPlan.get(a.id) ?? '').localeCompare(lastByPlan.get(b.id) ?? '') || a.id - b.id)[0];
+  if (!cycle) {
+    return (
+      <div className="page">
+        <header className="page-head"><div><span className="muted small">{fmtLong()}</span><h1 className="h-title">Treningi</h1></div></header>
+        <Empty>
+          Zacznij od cyklu treningowego, np. 3–4 treningi w tygodniu. W cyklu dodasz treningi (A, B, C…), a w nich ćwiczenia z progresją.
+          <div className="row gap wrap">
+            <button className="btn primary" onClick={() => nav('cycles/new')}>Utwórz cykl</button>
+            <button className="btn ghost" onClick={async () => { const id = await loadSamplePlans(); selectCycle(id); }}>Wczytaj przykładowy (Push / Pull / Nogi)</button>
+          </div>
+        </Empty>
+      </div>
+    );
+  }
+
+  const cPlans = plans.filter((p) => p.cycleId === cycle.id && !p.archived);
+  const cDone = workouts.filter((w) => w.endedAt && w.cycleId === cycle.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const itemsOf = (id: number) => planItems.filter((i) => i.planId === id);
+  const lastByPlan = new Map<number, string>();
+  cDone.forEach((w) => { if (!lastByPlan.has(w.planId)) lastByPlan.set(w.planId, w.startedAt); });
+  // następny trening: w kolejności A → B → C po ostatnio zrobionym
+  const withItems = cPlans.filter((p) => itemsOf(p.id).length);
+  const lastIdx = cDone.length ? withItems.findIndex((p) => p.id === cDone[0].planId) : -1;
+  const next = withItems.length ? withItems[(lastIdx + 1) % withItems.length] : undefined;
   const liveSets = live ? sets.filter((s) => s.workoutId === live.id) : [];
+  // treningi w tym tygodniu (od poniedziałku)
+  const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const thisWeek = cDone.filter((w) => new Date(w.startedAt) >= mon).length;
+  const ended = cycle.endDate && cycle.endDate < new Date().toISOString().slice(0, 10);
 
   return (
     <div className="page">
@@ -30,11 +51,14 @@ export default function Home({ data }: { data: AllData }) {
         <button className="btn ghost sm" onClick={() => nav('measure')}>+ Pomiar ciała</button>
       </header>
 
-      {cyc && (
-        <button className="cycle-pill" onClick={() => nav('progress/cycle/' + cyc.id)}>
-          <span className="dot" /> Cykl: <b>{cyc.name}</b> · od {fmtD(cyc.startDate)}
-        </button>
-      )}
+      <button className="card cycle-card" onClick={() => nav('cycles')}>
+        <span className="col grow">
+          <span className="kicker accent">{ended ? 'CYKL ZAKOŃCZONY' : 'CYKL'}</span>
+          <span className="h-sub">{cycle.name}</span>
+          <span className="muted small">od {fmtD(cycle.startDate, true)}{cycle.endDate ? ' do ' + fmtD(cycle.endDate, true) : ''} · {cPlans.length} {cPlans.length === 1 ? 'trening' : 'treningi'} w cyklu{cycle.perWeek ? ' · w tym tygodniu ' + thisWeek + '/' + cycle.perWeek : ''}</span>
+        </span>
+        <span className="muted small row">Zmień <Icon d={ICONS.chevron} size={16} /></span>
+      </button>
 
       {live && (
         <button className="card live-banner" onClick={() => nav('live/' + live.id)}>
@@ -48,7 +72,7 @@ export default function Home({ data }: { data: AllData }) {
 
       {!live && next && (
         <section className="card hero">
-          <span className="kicker">NASTĘPNY W PLANIE</span>
+          <span className="kicker">NASTĘPNY W CYKLU</span>
           <h2 className="h-hero">{next.name}</h2>
           <span className="muted">{pluralEx(itemsOf(next.id).length)} · {pluralSets(itemsOf(next.id).reduce((a, b) => a + b.sets, 0))}</span>
           <button className="btn primary block" onClick={() => startWorkout(next.id)}>Rozpocznij trening</button>
@@ -57,28 +81,25 @@ export default function Home({ data }: { data: AllData }) {
 
       <section className="section">
         <div className="section-head">
-          <h2 className="h-sec">Szablony</h2>
-          <button className="link" onClick={() => nav('editor/new')}>+ Nowy trening</button>
+          <h2 className="h-sec">Treningi w cyklu</h2>
+          <button className="link" onClick={() => nav('editor/new/' + cycle.id)}>+ Dodaj trening</button>
         </div>
-        {!active.length && (
+        {!cPlans.length && (
           <Empty>
-            Nie masz jeszcze żadnego planu. Utwórz pierwszy trening albo wczytaj przykładowe plany z makiety (Push A, Pull A, Nogi).
-            <div className="row gap">
-              <button className="btn primary" onClick={() => nav('editor/new')}>Nowy trening</button>
-              <button className="btn ghost" onClick={() => loadSamplePlans()}>Wczytaj przykładowe</button>
-            </div>
+            Ten cykl nie ma jeszcze treningów. Dodaj pierwszy (np. Trening A) i ćwiczenia do niego.
+            <button className="btn primary" onClick={() => nav('editor/new/' + cycle.id)}>Dodaj trening</button>
           </Empty>
         )}
         <div className="grid-cards">
-          {active.map((p) => {
+          {cPlans.map((p) => {
             const it = itemsOf(p.id);
             const last = lastByPlan.get(p.id);
             return (
-              <div className="card tpl" key={p.id}>
+              <div className={'card tpl' + (p.id === next?.id && !live ? ' next' : '')} key={p.id}>
                 <button className="tpl-main" onClick={() => nav('editor/' + p.id)}>
                   <span className="strong">{p.name}</span>
                   <span className="muted small">{pluralEx(it.length)} · {pluralSets(it.reduce((a, b) => a + b.sets, 0))}{last ? ' · ostatnio ' + fmtD(last) : ''}</span>
-                  <span className="muted small clamp">{it.map((x) => exMap.get(x.exerciseId)?.name).join(', ')}</span>
+                  <span className="muted small clamp">{it.map((x) => exMap.get(x.exerciseId)?.name).join(', ') || 'Dotknij, aby dodać ćwiczenia'}</span>
                 </button>
                 <button className="btn sm" onClick={() => startWorkout(p.id)} disabled={!it.length}>Start</button>
               </div>
@@ -87,11 +108,14 @@ export default function Home({ data }: { data: AllData }) {
         </div>
       </section>
 
-      {done.length > 0 && (
+      {cDone.length > 0 && (
         <section className="section">
-          <h2 className="h-sec">Ostatnie treningi</h2>
+          <div className="section-head">
+            <h2 className="h-sec">Ostatnie treningi w cyklu</h2>
+            <button className="link" onClick={() => nav('progress/cycle/' + cycle.id)}>Postęp cyklu</button>
+          </div>
           <div className="list card">
-            {done.slice(0, 8).map((w) => (
+            {cDone.slice(0, 8).map((w) => (
               <button className="list-row" key={w.id} onClick={() => nav('workout/' + w.id)}>
                 <span className="col">
                   <span className="strong">{w.name}</span>
