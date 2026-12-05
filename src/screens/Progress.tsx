@@ -105,7 +105,10 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
         </div>
       ) : (
         <div className="col gap">
-          <button className="btn dashed block" onClick={() => nav('measure')}>+ Dodaj pomiar</button>
+          <div className="row gap">
+            <button className="btn dashed grow" onClick={() => nav('measure')}>+ Dodaj pomiar</button>
+            <button className="btn ghost" onClick={() => nav('import')}>Import i usuwanie</button>
+          </div>
           {meas.length ? (
             <>
               <div className="stat-grid">

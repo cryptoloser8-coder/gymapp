@@ -7,7 +7,7 @@ import { nav } from '../router';
 import { Chip, NumChoice, Stepper, TopBar } from '../components/ui';
 import {
   addDays, candidates, defaultOffsets, detectKind, guessFor, norm, parseCsv, parseMeasurements, parseProgression,
-  rememberedMap, rememberMap, SURE, typicalStep, unitOf, withYear, type MeasRow, type ProgEntry
+  rememberedMap, rememberMap, SURE, newImpId, undoMeasImport, undoCycleImport, importHistory, deleteAllMeasurements, typicalStep, unitOf, withYear, type MeasRow, type ProgEntry
 } from '../importer';
 
 const DAY_NAMES = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
@@ -47,6 +47,7 @@ export default function Import({ data }: { data: AllData }) {
       {err && <p className="note warn">{err}</p>}
       {meas && <MeasImport key={meas.file} data={data} {...meas} />}
       {prog && <ProgImport key={prog.file} data={data} {...prog} />}
+      <ImportHistory data={data} />
     </div>
   );
 }
@@ -58,7 +59,7 @@ function MeasImport({ data, file, rows, skipped }: { data: AllData; file: string
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(sources.map((s) => [s, true])));
   const flagged = sources.filter((s) => rows.some((r) => r.source === s && r.yearFlag));
   const [years, setYears] = useState<Record<string, number | undefined>>({});
-  const [done, setDone] = useState<{ added: number[]; updated: Measurement[]; text: string } | null>(null);
+  const [done, setDone] = useState<{ imp: string; text: string } | null>(null);
   const keys = measureKeys(data.measurements);
 
   // wiersze do zapisu (z poprawionym rokiem), scalone po dacie
@@ -86,25 +87,24 @@ function MeasImport({ data, file, rows, skipped }: { data: AllData; file: string
   const fmtVals = (v: Record<string, number>) => keys.filter(([k]) => v[k] != null).map(([k, l, u]) => (k === 'bf' ? 'BF' : l) + ' ' + num(v[k]) + ' ' + u).join(' · ');
 
   const save = async () => {
-    const added: number[] = [], updated: Measurement[] = [];
+    const imp = newImpId(file);
+    let added = 0, updated = 0;
     await db.transaction('rw', db.measurements, async () => {
       for (const p of toWrite) {
         if (p.ex) {
-          updated.push(structuredClone(p.ex));
-          await db.measurements.update(p.ex.id, { values: { ...p.ex.values, ...p.add }, ...(p.note && !p.ex.note ? { note: p.note } : {}) });
+          updated++;
+          await db.measurements.update(p.ex.id, { values: { ...p.ex.values, ...p.add }, impFill: { ...p.ex.impFill, [imp]: Object.keys(p.add) }, ...(p.note && !p.ex.note ? { note: p.note } : {}) });
         } else {
-          added.push((await db.measurements.add({ date: p.date, values: p.values, ...(p.note ? { note: p.note } : {}) } as Measurement)) as number);
+          added++;
+          await db.measurements.add({ date: p.date, values: p.values, imp, ...(p.note ? { note: p.note } : {}) } as Measurement);
         }
       }
     });
-    setDone({ added, updated, text: 'Zapisano pomiary: ' + added.length + ' nowych, ' + updated.length + ' uzupełnionych.' });
+    setDone({ imp, text: 'Zapisano pomiary: ' + added + ' nowych, ' + updated + ' uzupełnionych.' });
   };
   const undo = async () => {
     if (!done) return;
-    await db.transaction('rw', db.measurements, async () => {
-      await db.measurements.bulkDelete(done.added);
-      for (const m of done.updated) await db.measurements.put(m);
-    });
+    await undoMeasImport(done.imp);
     setDone(null);
   };
 
@@ -248,6 +248,7 @@ function ProgImport({ data, file, entries, empty, bad }: { data: AllData; file: 
   const save = async () => {
     setBusy(true);
     const rest = defaultRest();
+    const imp = newImpId(file);
     const exIds: number[] = [];
     const cycleId = await db.transaction('rw', [db.exercises, db.cycles, db.plans, db.planItems, db.workouts, db.sets], async () => {
       // 1. ćwiczenia: wybrane z biblioteki albo nowe (jedno nowe na tę samą nazwę)
@@ -259,13 +260,13 @@ function ProgImport({ data, file, entries, empty, bad }: { data: AllData; file: 
         if (c.kind !== 'new') continue;
         const key = norm(c.name);
         if (!created[key]) {
-          created[key] = (await db.exercises.add({ name: c.name.trim(), muscle: c.muscles[0] ?? 'Klatka', muscles: c.muscles.length ? c.muscles : ['Klatka'], equipment: c.equipment, custom: true, timed: kindOf(n) === 'time' || undefined } as Exercise)) as number;
+          created[key] = (await db.exercises.add({ name: c.name.trim(), muscle: c.muscles[0] ?? 'Klatka', muscles: c.muscles.length ? c.muscles : ['Klatka'], equipment: c.equipment, custom: true, imp, timed: kindOf(n) === 'time' || undefined } as Exercise)) as number;
           exIds.push(created[key]);
         }
         exFor[n] = created[key];
       }
       // 2. cykl (zakończony) i treningi (plany) na każdy dzień
-      const cid = (await db.cycles.add({ name: cycleName.trim(), perWeek: days.length, startDate: start, endDate: lastDate, note: 'Import z pliku ' + file } as Cycle)) as number;
+      const cid = (await db.cycles.add({ name: cycleName.trim(), perWeek: days.length, startDate: start, endDate: lastDate, note: 'Import z pliku ' + file, imp } as Cycle)) as number;
       const itemFor: Record<string, number> = {};
       const planFor: Record<number, number> = {};
       for (const d of days) {
@@ -313,19 +314,7 @@ function ProgImport({ data, file, entries, empty, bad }: { data: AllData; file: 
   };
   const undo = async () => {
     if (!done) return;
-    await db.transaction('rw', [db.exercises, db.cycles, db.plans, db.planItems, db.workouts, db.sets], async () => {
-      const wids = (await db.workouts.where('cycleId').equals(done.cycleId).toArray()).map((w) => w.id);
-      for (const w of wids) await db.sets.where('workoutId').equals(w).delete();
-      await db.workouts.bulkDelete(wids);
-      const pids = (await db.plans.where('cycleId').equals(done.cycleId).toArray()).map((p) => p.id);
-      for (const p of pids) await db.planItems.where('planId').equals(p).delete();
-      await db.plans.bulkDelete(pids);
-      await db.cycles.delete(done.cycleId);
-      for (const id of done.exIds) {
-        const used = (await db.planItems.where('exerciseId').equals(id).count()) + (await db.sets.where('exerciseId').equals(id).count());
-        if (!used) await db.exercises.delete(id);
-      }
-    });
+    await undoCycleImport(done.cycleId);
     setDone(null);
   };
 
@@ -455,6 +444,49 @@ function ProgImport({ data, file, entries, empty, bad }: { data: AllData; file: 
 
       {problems.length > 0 && <div className="col">{problems.map((p) => <span key={p} className="small warn">{p}</span>)}</div>}
       <button className="btn primary block" disabled={problems.length > 0 || busy} onClick={save}>Zapisz {sessions.length} treningów jako cykl</button>
+    </section>
+  );
+}
+
+// ---------------- historia importów ----------------
+
+/** Wcześniejsze importy z możliwością cofnięcia, plus usunięcie wszystkich pomiarów. Usunięcia idą też do chmury. */
+export function ImportHistory({ data }: { data: AllData }) {
+  const list = importHistory(data.measurements, data.cycles);
+  const [msg, setMsg] = useState('');
+  const range = (e: { from?: string; to?: string }) => (e.from ? fmtD(e.from, true) + (e.to && e.to !== e.from ? ' – ' + fmtD(e.to, true) : '') : '');
+  return (
+    <section className="col gap-s" aria-label="Historia importów">
+      <h2 className="h-sec">Historia importów</h2>
+      {list.length ? (
+        <div className="list card">
+          {list.map((e) => (
+            <div key={e.imp} className="list-row">
+              <span className="col grow">
+                <span className="strong">{e.kind === 'meas' ? 'Pomiary ciała' : 'Cykl „' + e.cycle!.name + '”'}</span>
+                <span className="muted small">
+                  {e.file}{e.at ? ', wczytano ' + fmtD(e.at, true) : ''} · {e.kind === 'meas' ? e.count + ' dni' + (e.filled ? ' + ' + e.filled + ' uzupełnionych' : '') : data.workouts.filter((w) => w.cycleId === e.cycle!.id).length + ' treningów'} · {range(e)}
+                </span>
+              </span>
+              <button className="btn sm ghost danger" onClick={async () => {
+                const what = e.kind === 'meas' ? 'pomiary z tego importu (' + e.count + ' dni' + (e.filled ? ', a z ' + e.filled + ' dni zdejmę dopisane wartości' : '') + ')' : 'cykl „' + e.cycle!.name + '” ze wszystkimi treningami i seriami';
+                if (!window.confirm('Cofnąć import? Usunę ' + what + '. Z chmury też.')) return;
+                if (e.kind === 'meas') await undoMeasImport(e.imp); else await undoCycleImport(e.cycle!.id);
+                setMsg('Cofnięto import. Możesz wczytać plik jeszcze raz.');
+              }}>Cofnij</button>
+            </div>
+          ))}
+        </div>
+      ) : <p className="note">Brak importów do cofnięcia.</p>}
+      {msg && <p className="note accent">{msg}</p>}
+      {data.measurements.length > 0 && (
+        <button className="btn ghost danger" onClick={async () => {
+          if (!window.confirm('Usunąć WSZYSTKIE pomiary ciała (' + data.measurements.length + ')? Tego nie da się cofnąć. Usunę je też z chmury.')) return;
+          await deleteAllMeasurements();
+          setMsg('Usunięto wszystkie pomiary.');
+        }}>Usuń wszystkie pomiary ({data.measurements.length})</button>
+      )}
+      <p className="note">Pomiary z importu sprzed tej wersji nie mają znacznika importu. Jeśli wczytałeś je źle, usuń wszystkie pomiary albo pojedyncze w Postępy → Ciało, a potem wczytaj plik jeszcze raz.</p>
     </section>
   );
 }
