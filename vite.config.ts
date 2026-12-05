@@ -10,6 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,webp}'] },
       manifest: {
         name: 'Dziennik siłowni',
         short_name: 'Siłownia',
