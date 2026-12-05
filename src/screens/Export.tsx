@@ -1,0 +1,137 @@
+import { useRef, useState } from 'react';
+import type { AllData } from '../data';
+import { ALL_TABLES, db } from '../db';
+import {
+  activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, resolveScope, ruleTxt, sessionsFor, strengthProgress, targetWeight, type Scope
+} from '../logic';
+import { DEFAULT_REST_KEY, defaultRest } from '../timer';
+import { Chip, TopBar } from '../components/ui';
+
+/** Tekst dla AI: plany, progres (całość + aktywny cykl) i pomiary. */
+export function aiSummary(data: AllData) {
+  const L: string[] = ['# Dziennik siłowni: eksport (' + fmtLongY() + ')', ''];
+  L.push('## Plany (ciężar na dziś, progresja ustawiona w planie)');
+  data.plans.filter((p) => !p.archived).forEach((p) => {
+    L.push('### ' + p.name);
+    data.planItems.filter((i) => i.planId === p.id).forEach((i) => {
+      const e = data.exMap.get(i.exerciseId);
+      const cur = targetWeight(i, sessionsFor(i.id, data.sets, data.wMap));
+      L.push('- ' + e?.name + ': ' + i.sets + '×' + i.reps + ' @ ' + fmtW(cur, isBw(e)) + ' (start ' + fmtW(i.baseWeight, isBw(e)) + ', ' + ruleTxt(i) + ', przerwa ' + i.restSec + ' s)');
+    });
+  });
+  const block = (title: string, scope: Scope) => {
+    const info = resolveScope(scope, data.workouts, data.plans, data.cycles);
+    const st = strengthProgress(data.sets, data.workouts, info);
+    L.push('', '## Progres siłowy: ' + title + (info.from ? ' (od ' + fmtD(info.from, true) + ')' : '') + ', treningów: ' + info.workoutIds.size);
+    if (!st.length) L.push('- brak danych');
+    st.forEach((x) => {
+      const e = data.exMap.get(x.exerciseId);
+      L.push('- ' + e?.name + ': ' + fmtW(x.first.weight, isBw(e)) + ' → ' + fmtW(x.last.weight, isBw(e)) + ' (' + (x.gain >= 0 ? '+' : '') + num(x.gain) + ' kg, ' + x.sessions.length + ' sesji, e1RM ' + num(Math.round(x.first.e1rm)) + ' → ' + num(Math.round(x.last.e1rm)) + ' kg)');
+    });
+    const meas = measInScope(data.measurements, info);
+    const keys = measureKeys(data.measurements);
+    const lines = keys.map(([k, l, u]) => {
+      const v = meas.filter((m) => m.values[k] != null);
+      return v.length ? '- ' + l + ': ' + num(v[0].values[k]) + ' → ' + num(v[v.length - 1].values[k]) + ' ' + u : null;
+    }).filter(Boolean) as string[];
+    if (lines.length) L.push('Pomiary ciała w tym zakresie:', ...lines);
+  };
+  block('całość', { kind: 'all' });
+  const ac = activeCycle(data.cycles);
+  if (ac) block('aktywny cykl „' + ac.name + '”', { kind: 'cycle', id: ac.id });
+  const recent = data.workouts.filter((w) => w.endedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 5);
+  if (recent.length) {
+    L.push('', '## Ostatnie treningi');
+    recent.forEach((w) => {
+      const s = data.sets.filter((x) => x.workoutId === w.id && x.done);
+      L.push('- ' + fmtD(w.startedAt, true) + ' ' + w.name + ': ' + s.length + ' serii');
+    });
+  }
+  return L.join('\n');
+}
+
+const download = (name: string, text: string, type: string) => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+const csvCell = (v: unknown) => { const s = v == null ? '' : String(v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const csv = (rows: unknown[][]) => '﻿' + rows.map((r) => r.map(csvCell).join(';')).join('\n');
+
+export default function Export({ data }: { data: AllData }) {
+  const text = aiSummary(data);
+  const [copied, setCopied] = useState(false);
+  const [rest, setRest] = useState(defaultRest());
+  const [msg, setMsg] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const stamp = new Date().toISOString().slice(0, 10);
+
+  const exportJson = async () => {
+    const out: Record<string, unknown> = { app: 'dziennik-silowni', version: 1, exportedAt: new Date().toISOString() };
+    for (const t of ALL_TABLES) out[t] = await db.table(t).toArray();
+    download('silownia-' + stamp + '.json', JSON.stringify(out, null, 2), 'application/json');
+  };
+  const exportCsv = () => {
+    const rows: unknown[][] = [['data', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia', 'cel_powt', 'zrobiona']];
+    data.sets.forEach((s) => {
+      const w = data.wMap.get(s.workoutId);
+      if (!w?.endedAt) return;
+      rows.push([w.startedAt.slice(0, 10), w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.done ? 'tak' : 'nie']);
+    });
+    download('silownia-serie-' + stamp + '.csv', csv(rows), 'text/csv');
+    const keys = measureKeys(data.measurements);
+    const m: unknown[][] = [['data', ...keys.map(([, l, u]) => l + ' (' + u + ')')]];
+    data.measurements.forEach((x) => m.push([x.date, ...keys.map(([k]) => (x.values[k] != null ? num(x.values[k]) : ''))]));
+    setTimeout(() => download('silownia-pomiary-' + stamp + '.csv', csv(m), 'text/csv'), 400);
+  };
+  const importJson = async (f: File) => {
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.app !== 'dziennik-silowni') throw new Error('To nie jest kopia z tej aplikacji.');
+      if (!window.confirm('Zastąpić wszystkie obecne dane danymi z pliku?')) return;
+      await db.transaction('rw', ALL_TABLES.map((t) => db.table(t)), async () => {
+        for (const t of ALL_TABLES) { await db.table(t).clear(); if (Array.isArray(j[t])) await db.table(t).bulkAdd(j[t]); }
+      });
+      setMsg('Wczytano kopię z ' + (j.exportedAt ? fmtD(j.exportedAt, true) : 'pliku') + '.');
+    } catch (e) { setMsg('Nie udało się wczytać: ' + (e as Error).message); }
+  };
+
+  return (
+    <div className="page">
+      <TopBar title="Eksport i AI" backTo="progress" />
+      <section className="card pad col gap">
+        <span className="strong">Podsumowanie dla AI</span>
+        <span className="muted small">Gotowy tekst do wklejenia w czat z AI: plany, progres siłowy (całość i aktywny cykl) i pomiary.</span>
+        <pre className="mono">{text}</pre>
+        <button className="btn primary" onClick={async () => { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? 'Skopiowano ✓' : 'Kopiuj tekst'}</button>
+      </section>
+
+      <section className="col gap-s">
+        <h2 className="h-sec">Pobierz dane</h2>
+        <div className="two">
+          <button className="card pad col tile" onClick={exportJson}><span className="strong">JSON</span><span className="muted small">Wszystko w jednym pliku (kopia zapasowa)</span></button>
+          <button className="card pad col tile" onClick={exportCsv}><span className="strong">CSV</span><span className="muted small">Serie i pomiary (Excel)</span></button>
+        </div>
+        <button className="btn ghost" onClick={() => fileRef.current?.click()}>Wczytaj kopię JSON</button>
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = ''; }} />
+        {msg && <p className="note">{msg}</p>}
+      </section>
+
+      <section className="card pad col gap">
+        <span className="strong">Połącz agenta AI</span>
+        <span className="muted small">Następny krok: serwer MCP, przez który agent (np. Claude) będzie czytał Twoje treningi i pomiary, a za Twoją zgodą zmieniał plan i progresję. Dane są teraz tylko w tej przeglądarce, więc do tego potrzebny będzie mały serwer z synchronizacją. Na razie użyj tekstu powyżej albo pliku JSON.</span>
+      </section>
+
+      <section className="card pad col gap">
+        <span className="strong">Ustawienia</span>
+        <div className="field">
+          <span className="label">Domyślna przerwa dla nowych ćwiczeń</span>
+          <div className="chips wrap">{[60, 90, 120, 180].map((v) => <Chip key={v} active={rest === v} onClick={() => { localStorage.setItem(DEFAULT_REST_KEY, String(v)); setRest(v); }}>{v} s</Chip>)}</div>
+        </div>
+        <span className="muted small">Dane są zapisane lokalnie w tej przeglądarce. Rób czasem kopię JSON, zwłaszcza przed czyszczeniem danych przeglądarki.</span>
+      </section>
+    </div>
+  );
+}
