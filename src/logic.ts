@@ -1,4 +1,4 @@
-import type { Cycle, Exercise, Freq, Measurement, Plan, PlanItem, Workout, WorkoutSet } from './db';
+import type { Cycle, Exercise, Freq, Measurement, Plan, PlanItem, ProgMode, Workout, WorkoutSet } from './db';
 
 // ---------- formatowanie ----------
 const MON = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
@@ -49,7 +49,16 @@ export const abbr = (name: string) => name.split(' ').slice(0, 2).map((w) => w[0
 export const FREQ_OPTIONS: [Freq, string][] = [['week', 'Co tydzień'], ['session', 'Co trening'], ['allsets', 'Gdy zrobię wszystkie serie']];
 export const FREQ_TXT: Record<Freq, string> = { week: 'co tydzień', session: 'co trening', allsets: 'gdy zrobisz wszystkie serie' };
 export const STEPS = [1, 1.25, 2.5, 5, 0];
-export const ruleTxt = (pi: Pick<PlanItem, 'step' | 'freq'>) => (pi.step ? '+' + num(pi.step) + ' kg ' + FREQ_TXT[pi.freq] : 'Bez progresji');
+export const MODE_OPTIONS: [ProgMode, string][] = [['weight', 'Ciężar (kg)'], ['reps', 'Powtórzenia'], ['double', 'Powtórzenia, potem kg']];
+export const repsWord = (n: number) => (n === 1 ? 'powtórzenie' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'powtórzenia' : 'powtórzeń');
+type RuleFields = Pick<PlanItem, 'step' | 'freq' | 'reps'> & Partial<Pick<PlanItem, 'mode' | 'repStep' | 'repsMax'>>;
+export function ruleTxt(pi: RuleFields) {
+  const mode = pi.mode ?? 'weight';
+  const rs = pi.repStep || 1;
+  if (mode === 'reps') return '+' + rs + ' powt. ' + FREQ_TXT[pi.freq];
+  if (mode === 'double') return '+' + rs + ' powt. do ' + (pi.repsMax ?? pi.reps) + ', potem +' + num(pi.step) + ' kg';
+  return pi.step ? '+' + num(pi.step) + ' kg ' + FREQ_TXT[pi.freq] : 'Bez progresji';
+}
 
 // ---------- progresja ----------
 
@@ -58,6 +67,7 @@ export interface Session {
   date: string; // ISO
   weight: number; // najcięższy zrobiony ciężar
   reps: number;
+  targetReps: number; // zaplanowane powtórzenia w tej sesji
   setsDone: number;
   setsTotal: number;
   allDone: boolean;
@@ -88,6 +98,7 @@ export function sessionFromSets(workoutId: number, date: string, arr: WorkoutSet
     workoutId, date,
     weight: done.length ? top : arr[0]?.weight ?? 0,
     reps: topReps,
+    targetReps: arr.reduce((m, s) => Math.max(m, s.targetReps), 0),
     setsDone: done.length,
     setsTotal: arr.length,
     allDone: done.length === arr.length && done.every((s) => s.reps >= s.targetReps),
@@ -98,30 +109,61 @@ export function sessionFromSets(workoutId: number, date: string, arr: WorkoutSet
 
 export const epley = (w: number, r: number) => (r <= 1 ? w : w * (1 + r / 30));
 
-/** Ciężar na dziś wg reguły progresji ustawionej w planie. */
-export function targetWeight(pi: PlanItem, sessions: Session[], now = new Date()): number {
-  if (!sessions.length) return pi.baseWeight;
+export interface Target { weight: number; reps: number; }
+
+/** Czy reguła „kiedy” każe dziś zrobić krok progresji. */
+function triggered(pi: PlanItem, sessions: Session[], now: Date) {
   const last = sessions[sessions.length - 1];
-  if (!pi.step) return last.weight;
-  if (pi.freq === 'session') return last.weight + pi.step;
-  if (pi.freq === 'allsets') return last.allDone ? last.weight + pi.step : last.weight;
-  // co tydzień: podnieś, jeśli od pierwszej sesji na obecnym ciężarze minęło >= 6 dni
-  let firstAt = last;
-  for (let i = sessions.length - 1; i >= 0 && sessions[i].weight === last.weight; i--) firstAt = sessions[i];
-  const days = (now.getTime() - new Date(firstAt.date).getTime()) / 864e5;
-  return days >= 6 ? last.weight + pi.step : last.weight;
+  if (pi.freq === 'session') return true;
+  if (pi.freq === 'allsets') return last.allDone;
+  // co tydzień: od pierwszej sesji na obecnym ciężarze i powtórzeniach minęło >= 6 dni
+  return (now.getTime() - new Date(firstAtCurrent(sessions).date).getTime()) / 864e5 >= 6;
+}
+function firstAtCurrent(sessions: Session[]) {
+  const last = sessions[sessions.length - 1];
+  let f = last;
+  for (let i = sessions.length - 1; i >= 0 && sessions[i].weight === last.weight && sessions[i].targetReps === last.targetReps; i--) f = sessions[i];
+  return f;
 }
 
-/** Kiedy będzie następny skok ciężaru (opis). */
+/** Ciężar i powtórzenia na dziś wg reguły progresji ustawionej w planie. */
+export function target(pi: PlanItem, sessions: Session[], now = new Date()): Target {
+  const mode = pi.mode ?? 'weight';
+  const minReps = pi.reps;
+  if (!sessions.length) return { weight: pi.baseWeight, reps: mode === 'weight' ? pi.reps : pi.startReps ?? pi.reps };
+  const last = sessions[sessions.length - 1];
+  const lw = last.weight, lr = last.targetReps || pi.reps;
+  const rs = pi.repStep || 1;
+  if (mode === 'weight') {
+    if (!pi.step) return { weight: lw, reps: pi.reps };
+    return { weight: triggered(pi, sessions, now) ? lw + pi.step : lw, reps: pi.reps };
+  }
+  if (!triggered(pi, sessions, now)) return { weight: lw, reps: lr };
+  if (mode === 'reps') return { weight: lw, reps: lr + rs };
+  // podwójna progresja
+  const max = Math.max(pi.repsMax ?? minReps, minReps);
+  if (lr + rs <= max) return { weight: lw, reps: lr + rs };
+  return { weight: lw + pi.step, reps: minReps };
+}
+export const targetWeight = (pi: PlanItem, sessions: Session[], now = new Date()) => target(pi, sessions, now).weight;
+
+/** Następny krok po dzisiejszym treningu (zakładając, że go zaliczysz). */
+export function nextTarget(pi: PlanItem, cur: Target): Target {
+  const mode = pi.mode ?? 'weight';
+  const rs = pi.repStep || 1;
+  if (mode === 'weight') return { weight: cur.weight + pi.step, reps: cur.reps };
+  if (mode === 'reps') return { weight: cur.weight, reps: cur.reps + rs };
+  const max = Math.max(pi.repsMax ?? pi.reps, pi.reps);
+  return cur.reps + rs <= max ? { weight: cur.weight, reps: cur.reps + rs } : { weight: cur.weight + pi.step, reps: pi.reps };
+}
+
+/** Kiedy będzie następny krok (opis). */
 export function nextStepTxt(pi: PlanItem, sessions: Session[]) {
-  if (!pi.step) return 'stały ciężar';
+  if ((pi.mode ?? 'weight') === 'weight' && !pi.step) return 'stały ciężar';
   if (pi.freq === 'session') return 'po następnym treningu';
   if (pi.freq === 'allsets') return 'gdy zrobisz wszystkie serie';
   if (!sessions.length) return 'za tydzień';
-  const last = sessions[sessions.length - 1];
-  let firstAt = last;
-  for (let i = sessions.length - 1; i >= 0 && sessions[i].weight === last.weight; i--) firstAt = sessions[i];
-  const d = new Date(new Date(firstAt.date).getTime() + 7 * 864e5);
+  const d = new Date(new Date(firstAtCurrent(sessions).date).getTime() + 7 * 864e5);
   return 'od ' + fmtD(d);
 }
 

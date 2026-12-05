@@ -160,7 +160,7 @@ h1, h2, h3 { margin: 0; }
 
 /* ---- trening w toku ---- */
 .live-head { display: flex; align-items: center; gap: 10px; }
-.live-head .kicker { white-space: nowrap; }
+.live-head .kicker { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clock { font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; }
 .progress { height: 6px; border-radius: 3px; background: var(--card2); overflow: hidden; }
 .progress div { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.3s; }
@@ -195,3 +195,8 @@ h1, h2, h3 { margin: 0; }
 .nav-cycle { display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: none; padding: 4px 12px 8px; }
 .cycle-card { display: flex; align-items: center; gap: 12px; padding: 16px; text-align: left; }
 .tpl.next { border-color: var(--accent); }
+.textarea { height: auto; min-height: 48px; padding: 12px 14px; resize: vertical; line-height: 1.4; font: inherit; }
+.ex-note { padding: 0 16px 10px; font-size: 13px; color: #C9CDD3; }
+.ex-note-input { margin: 0 16px 14px; width: calc(100% - 32px); }
+.ex-note-add { margin: -6px 16px 8px; }
+.hist-note { grid-column: 1 / -1; font-style: italic; }

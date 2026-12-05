@@ -21,6 +21,8 @@ export interface Plan {
 }
 
 export type Freq = 'week' | 'session' | 'allsets';
+/** weight: dokładaj kg · reps: dokładaj powtórzenia · double: powtórzenia do górnej granicy, potem kg i powrót do dolnej. */
+export type ProgMode = 'weight' | 'reps' | 'double';
 
 /** Ćwiczenie w planie: serie, ciężar startowy i progresja ustawione w tym planie. */
 export interface PlanItem {
@@ -35,6 +37,11 @@ export interface PlanItem {
   freq: Freq;
   restSec: number;
   startDate: string; // YYYY-MM-DD
+  mode?: ProgMode; // brak = 'weight'
+  repStep?: number; // o ile powtórzeń (tryb reps/double), domyślnie 1
+  repsMax?: number; // górna granica powtórzeń (tryb double)
+  startReps?: number; // powtórzenia na start (np. po skopiowaniu cyklu)
+  note?: string; // stała notatka do ćwiczenia w tym planie
 }
 
 /** Cykl treningowy (blok, np. 3–4 treningi w tygodniu). Zawiera treningi, a te ćwiczenia. */
@@ -56,6 +63,8 @@ export interface Workout {
   name: string;
   startedAt: string; // ISO
   endedAt?: string | null; // null = w toku
+  note?: string; // notatka do całego treningu
+  exNotes?: Record<number, string>; // notatki do ćwiczeń w tym treningu (klucz: planItemId)
 }
 
 /** Pojedyncza seria w treningu. */

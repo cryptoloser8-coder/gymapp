@@ -1,5 +1,5 @@
-import { db, type Cycle, type Freq, type PlanItem, type Workout, type WorkoutSet } from './db';
-import { sessionsFor, targetWeight, todayStr } from './logic';
+import { db, type Cycle, type Freq, type PlanItem, type ProgMode, type Workout, type WorkoutSet } from './db';
+import { sessionsFor, target, todayStr } from './logic';
 import { selectCycle } from './data';
 import { nav } from './router';
 
@@ -15,9 +15,9 @@ export async function startWorkout(planId: number) {
     const wid = (await db.workouts.add({ planId, name: plan.name, cycleId: plan.cycleId ?? null, startedAt: new Date().toISOString(), endedAt: null } as Workout)) as number;
     for (const pi of items) {
       const prev = await db.sets.where('planItemId').equals(pi.id).toArray();
-      const target = targetWeight(pi, sessionsFor(pi.id, prev, wMap));
+      const t = target(pi, sessionsFor(pi.id, prev, wMap));
       for (let k = 0; k < pi.sets; k++) {
-        await db.sets.add({ workoutId: wid, planItemId: pi.id, exerciseId: pi.exerciseId, idx: k, weight: target, reps: pi.reps, targetReps: pi.reps, done: false, doneAt: null } as WorkoutSet);
+        await db.sets.add({ workoutId: wid, planItemId: pi.id, exerciseId: pi.exerciseId, idx: k, weight: t.weight, reps: t.reps, targetReps: t.reps, done: false, doneAt: null } as WorkoutSet);
       }
     }
     return wid;
@@ -57,6 +57,11 @@ export interface DraftItem {
   freq: Freq;
   restSec: number;
   startDate: string;
+  mode?: ProgMode;
+  repStep?: number;
+  repsMax?: number;
+  startReps?: number;
+  note?: string;
 }
 
 export async function savePlan(planId: number | null, cycleId: number, name: string, items: DraftItem[]) {
@@ -73,7 +78,7 @@ export async function savePlan(planId: number | null, cycleId: number, name: str
     await db.planItems.bulkDelete(existing.filter((e) => !keep.has(e.id)).map((e) => e.id));
     let order = 0;
     for (const it of items) {
-      const row = { planId: id, exerciseId: it.exerciseId, order: order++, sets: it.sets, reps: it.reps, baseWeight: it.baseWeight, step: it.step, freq: it.freq, restSec: it.restSec, startDate: it.startDate };
+      const row = { planId: id, exerciseId: it.exerciseId, order: order++, sets: it.sets, reps: it.reps, baseWeight: it.baseWeight, step: it.step, freq: it.freq, restSec: it.restSec, startDate: it.startDate, mode: it.mode ?? 'weight', repStep: it.repStep ?? 1, repsMax: it.repsMax, startReps: it.startReps, note: it.note ?? '' };
       if (it.id) await db.planItems.update(it.id, row);
       else await db.planItems.add(row as PlanItem);
     }
@@ -101,9 +106,9 @@ export async function createCycle(opts: { name: string; startDate?: string; perW
       for (const p of plans.filter((x) => x.cycleId === opts.copyFrom && !x.archived)) {
         const pid = (await db.plans.add({ cycleId: cid, name: p.name, createdAt: new Date().toISOString() } as never)) as number;
         for (const pi of items.filter((i) => i.planId === p.id).sort((a, b) => a.order - b.order)) {
-          const cur = targetWeight(pi, sessionsFor(pi.id, sets, wMap));
+          const cur = target(pi, sessionsFor(pi.id, sets, wMap));
           const { id: _old, ...rest } = pi; void _old;
-          await db.planItems.add({ ...rest, planId: pid, baseWeight: cur, startDate } as PlanItem);
+          await db.planItems.add({ ...rest, planId: pid, baseWeight: cur.weight, startReps: (pi.mode ?? 'weight') === 'weight' ? undefined : cur.reps, startDate } as PlanItem);
         }
       }
     }
