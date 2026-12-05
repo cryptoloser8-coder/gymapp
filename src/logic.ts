@@ -354,3 +354,21 @@ export function newRecordsIn(workoutId: number, exerciseId: number, efforts: Eff
   if (timed) return Math.max(...w.map((e) => e.reps)) > Math.max(0, ...before.filter((e) => e.timed).map((e) => e.reps));
   return Math.max(...w.map((e) => e.e1rm)) > Math.max(0, ...before.filter((e) => !e.timed).map((e) => e.e1rm)) + 0.01;
 }
+
+/**
+ * Plany z danym ćwiczeniem, od najważniejszego: aktywny cykl, potem trwające, potem zakończone (np. import ze starych zapisków)
+ * od najnowszego startu; archiwalne plany na końcu.
+ */
+export function rankPlanItems(items: PlanItem[], plans: Plan[], cycles: Cycle[]) {
+  const ac = activeCycle(cycles);
+  const info = (i: PlanItem) => {
+    const p = plans.find((x) => x.id === i.planId);
+    const c = cycles.find((x) => x.id === p?.cycleId);
+    const rank = p?.archived ? 3 : c && c.id === ac?.id ? 0 : c && isCycleOpen(c) ? 1 : 2;
+    return { rank, start: c?.startDate ?? '' };
+  };
+  return [...items].sort((a, b) => {
+    const A = info(a), B = info(b);
+    return A.rank - B.rank || B.start.localeCompare(A.start) || b.id - a.id;
+  });
+}

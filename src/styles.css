@@ -308,3 +308,4 @@ select.input option, select.input optgroup { background: var(--card); color: var
 .tc-box { width: 100%; }
 .time-chart { display: block; width: 100%; height: auto; }
 @media (max-width: 600px) { .hist-note { max-width: 130px; } }
+.cycle-note { color: #C9CDD3; white-space: pre-wrap; border-left: 2px solid var(--accent); padding-left: 8px; }

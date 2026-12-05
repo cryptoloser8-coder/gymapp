@@ -43,9 +43,9 @@ export default function App() {
   switch (r0) {
     case 'library': screen = <Library data={data} />; break;
     case 'editor': screen = <Editor key={route.join('/')} data={data} planId={r1 && r1 !== 'new' ? Number(r1) : null} cycleId={r1 === 'new' ? Number(r2) || cycle?.id : undefined} />; break;
-    case 'cycles': screen = <Cycles key={r1} data={data} creating={r1 === 'new'} />; break;
+    case 'cycles': screen = <Cycles key={route.join('/')} data={data} creating={r1 === 'new'} editId={r1 === 'edit' ? Number(r2) : undefined} />; break;
     case 'live': screen = <Live data={data} workoutId={Number(r1)} wide={wide} />; break;
-    case 'exercise': screen = <Detail key={r1} data={data} exerciseId={Number(r1)} />; break;
+    case 'exercise': screen = <Detail key={r1 + '/' + (r2 ?? '')} data={data} exerciseId={Number(r1)} fromItem={Number(r2) || undefined} />; break;
     case 'progress': screen = <Progress key={route.join('/')} data={data} scope={parseScope(route.slice(1))} />; break;
     case 'body': screen = <Progress data={data} scope={{ kind: 'all' }} seg="body" />; break;
     case 'measure': screen = <Measure data={data} />; break;
