@@ -4,6 +4,7 @@ import { db, type Measurement } from '../db';
 import { fmtD, measureKeys, num, todayStr, toDate } from '../logic';
 import { nav } from '../router';
 import { Chip, Empty } from './ui';
+import figUrl from '../assets/sylwetka.webp';
 
 // ---------- kierunek zmian: co jest „dobre” ----------
 const LOWER_BETTER = new Set(['waga', 'talia', 'bf', 'biodra']);
@@ -92,8 +93,8 @@ export default function BodyView({ data, meas }: { data: AllData; meas: Measurem
 
 /** Sylwetka: punkty pomiaru na ciele i etykiety z wartością i zmianą. */
 function BodyFigure({ by }: { by: Record<string, Stat> }) {
-  // [klucz, y na sylwetce, x punktu, strona etykiety]
-  const spots: [string, number, number, 'L' | 'R'][] = [['klatka', 118, 180, 'L'], ['biceps', 128, 242, 'R'], ['talia', 178, 180, 'L'], ['biodra', 214, 180, 'R'], ['udo', 262, 160, 'L']];
+  // [klucz, y na sylwetce, x punktu, strona etykiety]; punkty dopasowane do obrazka sylwetki
+  const spots: [string, number, number, 'L' | 'R'][] = [['klatka', 113, 180, 'L'], ['biceps', 130, 233, 'R'], ['talia', 165, 181, 'L'], ['biodra', 190, 181, 'R'], ['udo', 259, 161, 'L']];
   const lbl = (k: string, y: number, side: 'L' | 'R') => {
     const s = by[k];
     const x = side === 'L' ? 8 : 352;
@@ -109,20 +110,10 @@ function BodyFigure({ by }: { by: Record<string, Stat> }) {
   };
   const top = ['waga', 'bf'].filter((k) => by[k]);
   return (
-    <svg viewBox="0 0 360 340" className="body-fig" role="img" aria-label="Sylwetka z pomiarami">
-      {/* sylwetka */}
-      <g className="fig-body">
-        <circle cx="180" cy="42" r="22" />
-        <rect x="171" y="62" width="18" height="12" rx="4" />
-        <path d="M134 82 Q180 70 226 82 L232 150 Q214 168 206 196 L154 196 Q146 168 128 150 Z" />
-        <path d="M128 84 Q112 90 110 112 L102 196 Q100 206 108 208 Q116 208 118 198 L130 128 Z" />
-        <path d="M232 84 Q248 90 250 112 L258 196 Q260 206 252 208 Q244 208 242 198 L230 128 Z" />
-        <path d="M152 194 L208 194 Q216 214 212 232 L200 232 L180 222 L160 232 L148 232 Q144 214 152 194 Z" />
-        <path d="M148 230 L178 226 L174 300 Q172 322 168 330 L156 330 Q152 312 150 296 Z" />
-        <path d="M212 230 L182 226 L186 300 Q188 322 192 330 L204 330 Q208 312 210 296 Z" />
-      </g>
+    <svg viewBox="0 0 360 400" className="body-fig" role="img" aria-label="Sylwetka z pomiarami">
+      <image href={figUrl} x="84.5" y="10" width="191" height="380" preserveAspectRatio="xMidYMid meet" />
       {spots.filter(([k]) => by[k]).map(([k, y, x, side]) => {
-        const lx = side === 'L' ? 96 : 264;
+        const lx = side === 'L' ? 88 : 272;
         return (
           <g key={k}>
             <line x1={x} y1={y} x2={lx} y2={y} className="fig-lead" />
