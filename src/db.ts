@@ -103,6 +103,17 @@ export interface WorkoutSet {
   doneAt?: string | null;
 }
 
+/** Rekord / wynik historyczny wpisany ręcznie (np. 1RM sprzed korzystania z apki). */
+export interface PR {
+  id: number;
+  exerciseId: number;
+  date: string; // YYYY-MM-DD
+  weight: number; // kg (przy masie ciała: dodatkowy ciężar)
+  reps: number; // powtórzenia albo sekundy (unit 'time')
+  unit?: SetUnit;
+  note?: string;
+}
+
 /** Pomiar ciała: dowolne klucze (waga, talia, własne). */
 export interface Measurement {
   id: number;
@@ -119,6 +130,7 @@ export const db = new Dexie('dziennik-silowni') as Dexie & {
   sets: EntityTable<WorkoutSet, 'id'>;
   measurements: EntityTable<Measurement, 'id'>;
   equipment: EntityTable<Equipment, 'id'>;
+  prs: EntityTable<PR, 'id'>;
 };
 
 db.version(1).stores({
@@ -201,6 +213,9 @@ db.version(4).stores({}).upgrade(async (tx) => {
   await tx.table('planItems').toCollection().modify((pi) => { if (planks.includes(pi.exerciseId) && !pi.unit) pi.unit = 'time'; });
 });
 
+// Wersja 5: rekordy i wyniki historyczne wpisane ręcznie.
+db.version(5).stores({ prs: '++id, exerciseId, date' });
+
 db.on('populate', async (tx) => {
   const s = seedRows();
   await tx.table('exercises').bulkAdd(s.exercises);
@@ -250,4 +265,4 @@ export async function loadSamplePlans() {
   });
 }
 
-export const ALL_TABLES = ['exercises', 'equipment', 'plans', 'planItems', 'cycles', 'workouts', 'sets', 'measurements'] as const;
+export const ALL_TABLES = ['exercises', 'equipment', 'plans', 'planItems', 'cycles', 'workouts', 'sets', 'measurements', 'prs'] as const;

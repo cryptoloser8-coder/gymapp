@@ -1,4 +1,4 @@
-import type { Cycle, Exercise, ExerciseResult, SetUnit, Feel, Freq, Measurement, Plan, PlanItem, ProgMode, Workout, WorkoutSet } from './db';
+import type { Cycle, Exercise, ExerciseResult, PR, SetUnit, Feel, Freq, Measurement, Plan, PlanItem, ProgMode, Workout, WorkoutSet } from './db';
 
 // ---------- formatowanie ----------
 const MON = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
@@ -269,7 +269,7 @@ export function strengthProgress(sets: WorkoutSet[], workouts: Workout[], scope:
 
 export const MEASURE_KEYS: [string, string, string][] = [
   ['waga', 'Waga', 'kg'], ['talia', 'Talia', 'cm'], ['klatka', 'Klatka', 'cm'],
-  ['biceps', 'Biceps', 'cm'], ['udo', 'Udo', 'cm'], ['biodra', 'Biodra', 'cm']
+  ['biceps', 'Biceps', 'cm'], ['udo', 'Udo', 'cm'], ['biodra', 'Biodra', 'cm'], ['bf', 'Tkanka tłuszczowa (BF)', '%']
 ];
 
 export function measureKeys(meas: Measurement[]): [string, string, string][] {
@@ -282,4 +282,75 @@ export function measureKeys(meas: Measurement[]): [string, string, string][] {
 export function measInScope(meas: Measurement[], scope: ScopeInfo) {
   return meas.filter((m) => (!scope.from || m.date >= scope.from) && (!scope.to || m.date <= scope.to))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// ---------- rekordy (ręczne wyniki historyczne + serie z treningów) ----------
+
+export interface Effort {
+  date: string; // ISO albo YYYY-MM-DD
+  weight: number;
+  reps: number; // powtórzenia albo sekundy
+  timed: boolean;
+  e1rm: number;
+  source: 'manual' | 'workout';
+  prId?: number;
+  workoutId?: number;
+  note?: string;
+}
+
+/** Wszystkie wysiłki w ćwiczeniu: zrobione serie i ręcznie wpisane wyniki. */
+export function effortsFor(exerciseId: number, sets: WorkoutSet[], workouts: Map<number, Workout>, prs: PR[], openWorkoutId?: number): Effort[] {
+  const out: Effort[] = [];
+  for (const s of sets) {
+    if (s.exerciseId !== exerciseId || !s.done) continue;
+    const w = workouts.get(s.workoutId);
+    if (!w || (!w.endedAt && w.id !== openWorkoutId)) continue;
+    const timed = s.unit === 'time';
+    out.push({ date: w.startedAt, weight: s.weight, reps: s.reps, timed, e1rm: timed ? 0 : epley(s.weight, s.reps), source: 'workout', workoutId: w.id });
+  }
+  for (const p of prs) {
+    if (p.exerciseId !== exerciseId) continue;
+    const timed = p.unit === 'time';
+    out.push({ date: p.date, weight: p.weight, reps: p.reps, timed, e1rm: timed ? 0 : epley(p.weight, p.reps), source: 'manual', prId: p.id, note: p.note });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export const RM_REPS = [1, 3, 5, 8, 10];
+
+export interface Records {
+  e1rm?: Effort; // najwyższy szacowany 1RM
+  rm: { reps: number; best?: Effort }[]; // najcięższy ciężar na co najmniej N powtórzeń
+  maxReps?: Effort; // najwięcej powtórzeń (np. podciąganie bez obciążenia)
+  maxTime?: Effort; // najdłuższy czas (ćwiczenia na czas)
+  timed: boolean;
+}
+
+export function recordsOf(efforts: Effort[]): Records {
+  const timed = efforts.length > 0 && efforts.every((e) => e.timed);
+  const lift = efforts.filter((e) => !e.timed);
+  const better = (a: Effort | undefined, b: Effort, key: (e: Effort) => number) => (!a || key(b) > key(a) ? b : a);
+  let e1rm: Effort | undefined, maxReps: Effort | undefined, maxTime: Effort | undefined;
+  for (const e of lift) { e1rm = better(e1rm, e, (x) => x.e1rm); maxReps = better(maxReps, e, (x) => x.reps); }
+  for (const e of efforts.filter((x) => x.timed)) maxTime = better(maxTime, e, (x) => x.reps * 1000 + x.weight);
+  const rm = RM_REPS.map((n) => {
+    let best: Effort | undefined;
+    for (const e of lift) if (e.reps >= n) best = better(best, e, (x) => x.weight);
+    return { reps: n, best };
+  });
+  return { e1rm, rm, maxReps, maxTime, timed };
+}
+
+/** Serie z danego treningu, które pobiły wcześniejszy rekord (szacowany 1RM albo czas). */
+export function newRecordsIn(workoutId: number, exerciseId: number, efforts: Effort[]) {
+  const w = efforts.filter((e) => e.workoutId === workoutId);
+  if (!w.length) return false;
+  const start = w[0].date;
+  const before = efforts.filter((e) => e.date < start || (e.date === start && e.workoutId !== workoutId && e.source === 'workout'))
+    .filter((e) => !(e.source === 'manual' && e.date.slice(0, 10) > start.slice(0, 10)));
+  if (!before.length) return false; // pierwszy raz: to jeszcze nie rekord
+  void exerciseId;
+  const timed = w[0].timed;
+  if (timed) return Math.max(...w.map((e) => e.reps)) > Math.max(0, ...before.filter((e) => e.timed).map((e) => e.reps));
+  return Math.max(...w.map((e) => e.e1rm)) > Math.max(0, ...before.filter((e) => !e.timed).map((e) => e.e1rm)) + 0.01;
 }
