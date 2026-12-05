@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ExerciseProgress } from '../logic';
 import type { AllData } from '../data';
 import { CycleActions } from './Cycles';
 import {
@@ -7,6 +8,7 @@ import {
 import { nav } from '../router';
 import { Chip, Empty, Spark } from '../components/ui';
 import BodyView from '../components/Body';
+import TimeChart from '../components/Chart';
 
 export function parseScope(parts: string[]): Scope {
   if (parts[0] === 'plan' && parts[1]) return { kind: 'plan', id: Number(parts[1]) };
@@ -84,6 +86,8 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
       {seg === 'records' ? (
         <RecordsList data={data} from={info.from} to={info.to ?? undefined} scoped={scope.kind !== 'all'} />
       ) : seg === 'strength' ? (
+        <div className="col gap">
+        <StrengthChart data={data} strength={strength} />
         <div className="list card">
           {strength.map((x) => {
             const e = data.exMap.get(x.exerciseId);
@@ -109,6 +113,7 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
             );
           })}
           {!strength.length && <Empty>Brak zakończonych treningów w tym zakresie. Postęp pojawi się po pierwszym treningu.</Empty>}
+        </div>
         </div>
       ) : (
         <BodyView data={data} meas={meas} />
@@ -152,6 +157,33 @@ function RecordsList({ data, from, to, scoped }: { data: AllData; from?: string;
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Wykres siły w czasie dla wybranego ćwiczenia (szacowany 1RM, powtórzenia przy masie ciała albo czas). */
+function StrengthChart({ data, strength }: { data: AllData; strength: ExerciseProgress[] }) {
+  const [sel, setSel] = useState<number | undefined>(undefined);
+  if (!strength.length) return null;
+  const x = strength.find((s) => s.exerciseId === sel) ?? strength[0];
+  const e = data.exMap.get(x.exerciseId);
+  const repsMode = !x.timed && x.first.weight === 0 && x.last.weight === 0;
+  const kind = x.timed ? 'time' : repsMode ? 'reps' : 'e1rm';
+  const pts = x.sessions.map((s) => ({
+    d: s.date,
+    v: kind === 'time' ? s.reps : kind === 'reps' ? s.reps : Math.round(s.e1rm * 10) / 10,
+    tip: kind === 'time' ? fmtSec(s.reps) + (s.weight ? ' z +' + num(s.weight) + ' kg' : '') : kind === 'reps' ? s.reps + ' powt. w serii' : num(Math.round(s.e1rm * 2) / 2) + ' kg (z ' + num(s.weight) + ' × ' + s.reps + ')'
+  }));
+  return (
+    <div className="card pad col gap-s">
+      <div className="col">
+        <span className="strong">{e?.name}</span>
+        <span className="muted small">{kind === 'time' ? 'Czas serii' : kind === 'reps' ? 'Powtórzenia w serii (masa ciała)' : 'Szacowany 1RM z najlepszej serii'} · {pluralWorkouts(x.sessions.length)}</span>
+      </div>
+      <div className="chips scroll-x" role="group" aria-label="Ćwiczenie na wykresie">
+        {strength.map((s) => <Chip key={s.exerciseId} active={s.exerciseId === x.exerciseId} onClick={() => setSel(s.exerciseId)}>{data.exMap.get(s.exerciseId)?.name}</Chip>)}
+      </div>
+      <TimeChart key={x.exerciseId} pts={pts} unit={kind === 'time' ? 's' : kind === 'reps' ? 'powt.' : 'kg'} ranges emptyText="Za mało treningów na wykres (potrzeba co najmniej dwóch)." />
     </div>
   );
 }

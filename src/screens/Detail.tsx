@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
-import { exMeta, fmtAmt, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, rankPlanItems, ruleTxt, sessionsFor, target, toDate, FREQ_TXT } from '../logic';
+import { exMeta, fmtAmt, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, rankPlanItems, ruleTxt, sessionsFor, target, toDate, todayStr, FREQ_TXT } from '../logic';
 import { nav } from '../router';
-import { Bars, Chip, Icon, ICONS, TopBar } from '../components/ui';
+import { Chip, Icon, ICONS, TopBar } from '../components/ui';
+import TimeChart, { type ChartPoint } from '../components/Chart';
 import { NewExercise } from './Library';
 import Records from '../components/Records';
 
@@ -37,10 +38,11 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, initialItem, 
   const u = pi.unit;
   const A = (n: number) => fmtAmt(n, u);
   const byReps = mode === 'reps' || (mode === 'double' && bw && !cur) || (u === 'time' && !cur);
-  const pts: { val: number; label: string; text: string; cur?: boolean }[] = sessions.slice(compact ? -6 : -8).map((s) => byReps
-    ? { val: s.reps, label: fmtD(s.date), text: A(s.reps) }
-    : { val: s.weight + (mode === 'double' ? s.reps / 100 : 0), label: fmtD(s.date), text: mode === 'double' ? num(s.weight) + '×' + A(s.reps) : num(s.weight) });
-  const allPts = pts.concat([byReps ? { val: tgt.reps, label: 'dziś', text: A(tgt.reps), cur: true } : { val: cur + (mode === 'double' ? tgt.reps / 100 : 0), label: 'dziś', text: mode === 'double' ? num(cur) + '×' + A(tgt.reps) : num(cur), cur: true }]);
+  const tipOf = (w: number, r: number, done?: string) => (byReps ? A(r) + (u === 'time' ? '' : ' powt.') + (w ? ' z ' + fmtW(w, bw || u === 'time') : '') : num(w) + ' kg × ' + A(r)) + (done ? ' · ' + done : '');
+  const chartPts: ChartPoint[] = sessions.map((s) => ({ d: s.date, v: byReps ? s.reps : s.weight, tip: tipOf(s.weight, s.reps, s.setsDone + '/' + s.setsTotal + ' serii') }));
+  const today = todayStr();
+  const lastDay = sessions.length ? sessions[sessions.length - 1].date.slice(0, 10) : '';
+  const chartExtra = { d: lastDay >= today ? lastDay : today, v: byReps ? tgt.reps : cur, label: 'Cel na dziś', tip: tipOf(cur, tgt.reps) };
   const hist = sessions.slice().reverse();
   const n = sessions.length;
   const weeks = n ? Math.max(1, Math.round((Date.now() - toDate(sessions[0].date).getTime()) / (7 * 864e5))) : 0;
@@ -79,7 +81,8 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, initialItem, 
           <span className="strong">{byReps ? (u === 'time' ? 'Czas trening po treningu' : 'Powtórzenia trening po treningu') : 'Ciężar roboczy trening po treningu'}</span>
           <span className="accent small strong">{cur - pi.baseWeight >= 0 ? '+' : ''}{num(cur - pi.baseWeight)} kg od startu</span>
         </div>
-        <Bars points={allPts} />
+        <TimeChart pts={chartPts} extra={chartExtra} unit={byReps ? (u === 'time' ? 's' : 'powt.') : 'kg'} fmt={(v) => num(v)} ranges={!compact} height={compact ? 180 : undefined} emptyText="Wykres pojawi się po pierwszym treningu." />
+        <span className="chart-legend small muted"><span><i className="lg-dot main" /> trening</span><span><i className="lg-ring" /> cel na dziś</span></span>
         <span className="muted small">Start: {fmtW(pi.baseWeight, bw)} · {ruleTxt(pi)}</span>
         {pi.note && <span className="small">Notatka: {pi.note}</span>}
       </div>
