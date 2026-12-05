@@ -4,6 +4,7 @@ import { exMeta, fmtAmt, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTx
 import { nav } from '../router';
 import { Bars, Chip, Icon, ICONS, TopBar } from '../components/ui';
 import { NewExercise } from './Library';
+import Records from '../components/Records';
 
 /** Szczegóły ćwiczenia: ciężar na dziś, progresja w planie, wykres i historia. */
 export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { data: AllData; exerciseId: number; planItemId?: number; compact?: boolean }) {
@@ -115,6 +116,7 @@ export default function Detail({ data, exerciseId }: { data: AllData; exerciseId
       <TopBar title={e?.name ?? 'Ćwiczenie'} sub={exMeta(e)} backTo="library"
         right={e && <button className="icon-btn" aria-label="Edytuj ćwiczenie" onClick={() => setEditing(true)}><Icon d={ICONS.edit} /></button>} />
       <ExerciseDetailBody data={data} exerciseId={exerciseId} />
+      <Records data={data} exerciseId={exerciseId} />
     </div>
   );
 }

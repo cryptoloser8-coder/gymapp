@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { discardWorkout, finishWorkout } from '../actions';
 import type { AllData } from '../data';
 import { db, type ExerciseResult, type Workout, type WorkoutSet } from '../db';
-import { clock, FEEL_OPTIONS, fmtAmt, fmtW, isBw, num, parseNum, resultTxt, ruleTxt } from '../logic';
+import { clock, effortsFor, FEEL_OPTIONS, fmtAmt, newRecordsIn, fmtW, isBw, num, parseNum, resultTxt, ruleTxt } from '../logic';
 import { Chip } from '../components/ui';
 import { nav } from '../router';
 import { beep, defaultRest, useRestTimer } from '../timer';
@@ -68,11 +68,12 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
         const e = data.exMap.get(arr[0].exerciseId);
         const bw = isBw(e);
         const isSel = wide && pid === selected;
+        const isPR = arr.some((x) => x.done) && newRecordsIn(w.id, arr[0].exerciseId, effortsFor(arr[0].exerciseId, data.sets, data.wMap, data.prs, w.id));
         return (
           <div key={pid} className={'card ex-card' + (isSel ? ' sel' : '')}>
             <div className="ex-head">
               <button className="col grow plain" onClick={() => (wide ? setSel(pid) : nav('exercise/' + arr[0].exerciseId + '/' + pid))}>
-                <span className="strong">{e?.name}</span>
+                <span className="strong">{e?.name}{isPR && <span className="pr-badge">NOWY REKORD</span>}</span>
                 <span className="muted small">{pi ? ruleTxt(pi) : 'Usunięte z planu'}{!wide ? ' · Szczegóły ›' : ''}</span>
               </button>
               <button className="weight-btn" onClick={() => setEditing(editing === pid ? null : pid)} aria-label="Zmień ciężar i powtórzenia">

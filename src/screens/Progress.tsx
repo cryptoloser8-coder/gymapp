@@ -3,7 +3,7 @@ import type { AllData } from '../data';
 import { db } from '../db';
 import { CycleActions } from './Cycles';
 import {
-  activeCycle, fmtD, fmtSec, fmtW, isBw, measInScope, measureKeys, num, pluralWorkouts, resolveScope, strengthProgress, type Scope
+  activeCycle, effortsFor, fmtD, fmtSec, fmtW, recordsOf, isBw, measInScope, measureKeys, num, pluralWorkouts, resolveScope, strengthProgress, type Scope
 } from '../logic';
 import { nav } from '../router';
 import { Chip, Empty, LineChart, Spark } from '../components/ui';
@@ -16,7 +16,7 @@ export function parseScope(parts: string[]): Scope {
 const scopePath = (s: Scope) => (s.kind === 'all' ? 'progress' : 'progress/' + s.kind + '/' + s.id);
 
 export default function Progress({ data, scope, seg: segIn }: { data: AllData; scope: Scope; seg?: string }) {
-  const [seg, setSeg] = useState(segIn === 'body' ? 'body' : 'strength');
+  const [seg, setSeg] = useState(segIn === 'body' ? 'body' : segIn === 'records' ? 'records' : 'strength');
   const info = resolveScope(scope, data.workouts, data.plans, data.cycles);
   const cycles = [...data.cycles].sort((a, b) => b.startDate.localeCompare(a.startDate));
   const scopeCycleId = scope.kind === 'cycle' ? scope.id : scope.kind === 'plan' ? data.plans.find((p) => p.id === scope.id)?.cycleId : undefined;
@@ -77,10 +77,13 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
 
       <div className="seg" role="tablist">
         <button role="tab" aria-selected={seg === 'strength'} className={seg === 'strength' ? 'on' : ''} onClick={() => setSeg('strength')}>Siła</button>
+        <button role="tab" aria-selected={seg === 'records'} className={seg === 'records' ? 'on' : ''} onClick={() => setSeg('records')}>Rekordy</button>
         <button role="tab" aria-selected={seg === 'body'} className={seg === 'body' ? 'on' : ''} onClick={() => setSeg('body')}>Ciało</button>
       </div>
 
-      {seg === 'strength' ? (
+      {seg === 'records' ? (
+        <RecordsList data={data} from={info.from} to={info.to ?? undefined} scoped={scope.kind !== 'all'} />
+      ) : seg === 'strength' ? (
         <div className="list card">
           {strength.map((x) => {
             const e = data.exMap.get(x.exerciseId);
@@ -142,6 +145,38 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
           ) : <Empty>Brak pomiarów w tym zakresie.</Empty>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Rekordy wszystkich ćwiczeń (w zakresie: pobite w tym cyklu/planie). */
+function RecordsList({ data, from, to, scoped }: { data: AllData; from?: string; to?: string; scoped: boolean }) {
+  const rows = data.exercises.map((e) => {
+    const all = effortsFor(e.id, data.sets, data.wMap, data.prs);
+    const inRange = all.filter((x) => (!from || x.date.slice(0, 10) >= from) && (!to || x.date.slice(0, 10) <= to));
+    const r = recordsOf(scoped ? inRange : all);
+    const best = r.timed ? r.maxTime : r.e1rm && r.e1rm.weight > 0 ? r.e1rm : r.maxReps;
+    return { e, r, best, n: inRange.length };
+  }).filter((x) => x.best && x.n > 0).sort((a, b) => b.best!.date.localeCompare(a.best!.date));
+  if (!rows.length) return <Empty>Brak wyników w tym zakresie. Swoje maksy sprzed apki dopiszesz w szczegółach ćwiczenia (Ćwiczenia → ćwiczenie → Rekordy).</Empty>;
+  const recent = new Date(Date.now() - 14 * 864e5).toISOString();
+  return (
+    <div className="list card">
+      {rows.map(({ e, r, best }) => (
+        <button key={e.id} className="list-row" onClick={() => nav('exercise/' + e.id)}>
+          <span className="col grow">
+            <span className="strong">{e.name}{best!.date >= recent && <span className="pr-badge">NOWY</span>}</span>
+            <span className="muted small">
+              {r.timed ? 'najdłużej' : best === r.e1rm ? 'z ' + fmtW(best!.weight, isBw(e)) + ' × ' + best!.reps : 'najwięcej powtórzeń'} · {fmtD(best!.date, true)} · {best!.source === 'manual' ? 'wpisane' : 'trening'}
+              {!r.timed && r.rm.filter((x) => x.best && x.best.weight > 0 && x.reps !== 1).slice(0, 2).map((x) => ' · ' + x.reps + 'RM ' + num(x.best!.weight) + ' kg').join('')}
+            </span>
+          </span>
+          <span className="col right">
+            <span className="strong">{r.timed ? fmtSec(best!.reps) : best === r.e1rm ? num(Math.round(best!.e1rm * 2) / 2) + ' kg' : best!.reps + ' powt.'}</span>
+            <span className="muted small">{r.timed ? 'czas' : best === r.e1rm ? 'szac. 1RM' : ''}</span>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

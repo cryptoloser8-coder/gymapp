@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { AllData } from '../data';
 import { ALL_TABLES, db } from '../db';
 import {
-  activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, fmtAmt, fmtSec, pluralSets, resolveScope, resultTxt, ruleTxt, sessionsFor, strengthProgress, target, type Scope
+  activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, effortsFor, epley, fmtAmt, fmtSec, pluralSets, recordsOf, resolveScope, resultTxt, ruleTxt, sessionsFor, strengthProgress, target, type Scope
 } from '../logic';
 import { DEFAULT_REST_KEY, defaultRest } from '../timer';
 import { Chip, TopBar } from '../components/ui';
@@ -42,6 +42,21 @@ export function aiSummary(data: AllData) {
   block('całość', { kind: 'all' });
   const ac = activeCycle(data.cycles);
   if (ac) block('aktywny cykl „' + ac.name + '”', { kind: 'cycle', id: ac.id });
+  // rekordy (wszystkie czasy, z ręcznie wpisanymi wynikami historycznymi)
+  const recLines: string[] = [];
+  data.exercises.forEach((e) => {
+    const ef = effortsFor(e.id, data.sets, data.wMap, data.prs);
+    if (!ef.length) return;
+    const r = recordsOf(ef);
+    const parts: string[] = [];
+    if (r.maxTime) parts.push('najdłużej ' + fmtSec(r.maxTime.reps) + (r.maxTime.weight ? ' z +' + num(r.maxTime.weight) + ' kg' : '') + ' (' + fmtD(r.maxTime.date, true) + ')');
+    if (r.e1rm && r.e1rm.weight > 0) parts.push('szac. 1RM ' + num(Math.round(r.e1rm.e1rm * 2) / 2) + ' kg z ' + num(r.e1rm.weight) + '×' + r.e1rm.reps + ' (' + fmtD(r.e1rm.date, true) + ')');
+    r.rm.forEach((x) => { if (x.best && x.best.weight > 0) parts.push(x.reps + 'RM ' + num(x.best.weight) + ' kg'); });
+    if (r.maxReps && (isBw(e) || !r.e1rm?.weight)) parts.push('max ' + r.maxReps.reps + ' powt.');
+    const man = data.prs.filter((p) => p.exerciseId === e.id);
+    recLines.push('- ' + e.name + ': ' + parts.join(', ') + (man.length ? '. Wpisane ręcznie: ' + man.map((p) => (p.unit === 'time' ? fmtSec(p.reps) : num(p.weight) + '×' + p.reps) + ' (' + fmtD(p.date, true) + (p.note ? ', ' + p.note : '') + ')').join('; ') : ''));
+  });
+  if (recLines.length) L.push('', '## Rekordy', ...recLines);
   const recent = data.workouts.filter((w) => w.endedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 5);
   if (recent.length) {
     L.push('', '## Ostatnie treningi (✗ = seria niezrobiona, MC = masa ciała)');
@@ -94,6 +109,9 @@ export default function Export({ data }: { data: AllData }) {
     });
     download('silownia-serie-' + stamp + '.csv', csv(rows), 'text/csv');
     const keys = measureKeys(data.measurements);
+    const prRows: unknown[][] = [['data', 'ćwiczenie', 'ciężar_kg', 'powtórzenia_lub_sekundy', 'jednostka', 'szac_1RM_kg', 'notatka']];
+    data.prs.forEach((p) => prRows.push([p.date, data.exMap.get(p.exerciseId)?.name, num(p.weight), p.reps, p.unit === 'time' ? 's' : 'powt', p.unit === 'time' ? '' : num(Math.round(epley(p.weight, p.reps) * 10) / 10), p.note ?? '']));
+    if (data.prs.length) setTimeout(() => download('silownia-rekordy-' + stamp + '.csv', csv(prRows), 'text/csv'), 1200);
     const exRows: unknown[][] = [['nazwa', 'partie', 'sprzęt']];
     data.exercises.forEach((e) => exRows.push([e.name, (e.muscles ?? [e.muscle]).join(', '), e.equipment]));
     setTimeout(() => download('silownia-cwiczenia-' + stamp + '.csv', csv(exRows), 'text/csv'), 800);
@@ -118,7 +136,7 @@ export default function Export({ data }: { data: AllData }) {
       <TopBar title="Eksport i AI" backTo="progress" />
       <section className="card pad col gap">
         <span className="strong">Podsumowanie dla AI</span>
-        <span className="muted small">Gotowy tekst do wklejenia w czat z AI: plany, progres siłowy (całość i aktywny cykl) i pomiary.</span>
+        <span className="muted small">Gotowy tekst do wklejenia w czat z AI: plany, progres siłowy (całość i aktywny cykl), rekordy i pomiary.</span>
         <pre className="mono">{text}</pre>
         <button className="btn primary" onClick={async () => { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? 'Skopiowano ✓' : 'Kopiuj tekst'}</button>
       </section>
