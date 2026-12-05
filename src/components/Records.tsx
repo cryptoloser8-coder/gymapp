@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { AllData } from '../data';
 import { db, type PR, type SetUnit } from '../db';
 import { effortsFor, epley, fmtD, fmtSec, fmtW, isBw, num, parseNum, recordsOf, todayStr, type Effort } from '../logic';
-import { Chip, LineChart } from './ui';
+import { Chip } from './ui';
+import TimeChart, { type ChartPoint } from './Chart';
 
 const src = (e: Effort) => (e.source === 'manual' ? 'wpisane' : 'trening');
 
@@ -17,13 +18,16 @@ export default function Records({ data, exerciseId }: { data: AllData; exerciseI
   const timedDefault = e?.timed || r.timed || data.planItems.some((p) => p.exerciseId === exerciseId && p.unit === 'time');
 
   // siła w czasie: najlepszy szacowany 1RM dnia (albo czas)
-  const byDay = new Map<string, number>();
+  const byDay = new Map<string, { v: number; e: Effort }>();
   efforts.forEach((x) => {
     const d = x.date.slice(0, 10);
     const v = timedDefault ? (x.timed ? x.reps : 0) : x.e1rm;
-    if (v > (byDay.get(d) ?? 0)) byDay.set(d, v);
+    if (v > (byDay.get(d)?.v ?? 0)) byDay.set(d, { v, e: x });
   });
-  const chart = [...byDay.entries()].sort().map(([d, v]) => ({ d, v: Math.round(v * 10) / 10 }));
+  const chart: ChartPoint[] = [...byDay.entries()].sort().map(([d, { v, e: x }]) => ({
+    d, v: Math.round(v * 10) / 10, hollow: x.source === 'manual',
+    tip: timedDefault ? fmtSec(x.reps) + (x.weight ? ' z +' + num(x.weight) + ' kg' : '') : num(Math.round(v * 2) / 2) + ' kg (z ' + num(x.weight) + ' × ' + x.reps + ')' + (x.source === 'manual' ? ', wpisane' : '')
+  }));
 
   return (
     <div className="col gap-s">
@@ -51,7 +55,8 @@ export default function Records({ data, exerciseId }: { data: AllData; exerciseI
       {chart.length >= 2 && (
         <div className="card pad col gap-s">
           <span className="strong">{timedDefault ? 'Najdłuższy czas w czasie' : 'Szacowany 1RM w czasie'}</span>
-          <LineChart points={chart} unit={timedDefault ? 's' : 'kg'} />
+          <span className="muted small">{timedDefault ? 'Najlepszy czas każdego dnia.' : 'Najlepszy szacowany 1RM każdego dnia (wzór Epleya).'} Puste kółka to wyniki wpisane ręcznie.</span>
+          <TimeChart pts={chart} unit={timedDefault ? 's' : 'kg'} fmt={timedDefault ? (v) => String(Math.round(v)) : undefined} ranges />
         </div>
       )}
       {manual.length > 0 && (
