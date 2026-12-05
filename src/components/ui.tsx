@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { back } from '../router';
 
 export const ICONS = {
@@ -106,5 +106,30 @@ export function LineChart({ points, unit }: { points: { d: string; v: number }[]
       <text x={P} y={14} fill="#A0A6B0" fontSize="12">{String(mx).replace('.', ',')} {unit}</text>
       <text x={P} y={H - 4} fill="#A0A6B0" fontSize="12">{String(mn).replace('.', ',')} {unit}</text>
     </svg>
+  );
+}
+
+/** Chipy z gotowymi wartościami + pole na własną wartość. */
+export function NumChoice({ label, values, value, onChange, fmt, unit, allowZero }: {
+  label: string; values: number[]; value: number; onChange: (v: number) => void; fmt: (v: number) => string; unit: string; allowZero?: boolean;
+}) {
+  const custom = !values.includes(value);
+  const [text, setText] = useState(custom ? String(value).replace('.', ',') : '');
+  return (
+    <div className="field">
+      <span className="label">{label}</span>
+      <div className="chips wrap">
+        {values.map((v) => <Chip key={v} active={v === value} onClick={() => { onChange(v); setText(''); }}>{fmt(v)}</Chip>)}
+        <span className={'chip-input' + (custom ? ' on' : '')}>
+          <input inputMode="decimal" placeholder="własna" aria-label={label + ': własna wartość'} value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              const n = parseFloat(e.target.value.replace(',', '.'));
+              if (Number.isFinite(n) && (n > 0 || (allowZero && n === 0))) onChange(Math.round(n * 1000) / 1000);
+            }} />
+          <span>{unit}</span>
+        </span>
+      </div>
+    </div>
   );
 }
