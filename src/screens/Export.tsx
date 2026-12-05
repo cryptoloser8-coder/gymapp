@@ -6,6 +6,7 @@ import {
 } from '../logic';
 import { DEFAULT_REST_KEY, defaultRest } from '../timer';
 import { Chip, TopBar } from '../components/ui';
+import { nav } from '../router';
 
 /** Tekst dla AI: plany, progres (całość + aktywny cykl) i pomiary. */
 export function aiSummary(data: AllData) {
@@ -148,6 +149,7 @@ export default function Export({ data }: { data: AllData }) {
           <button className="card pad col tile" onClick={exportCsv}><span className="strong">CSV</span><span className="muted small">Serie i pomiary (Excel)</span></button>
         </div>
         <button className="btn ghost" onClick={() => fileRef.current?.click()}>Wczytaj kopię JSON</button>
+        <button className="card pad col tile" onClick={() => nav('import')}><span className="strong">Import starych zapisków (CSV)</span><span className="muted small">Pomiary ciała i progresja ciężarów z przypisaniem do Twoich ćwiczeń</span></button>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = ''; }} />
         {msg && <p className="note">{msg}</p>}
       </section>

@@ -136,6 +136,7 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
                     <span className="col grow">
                       <span className="strong">{fmtD(m.date, true)}</span>
                       <span className="muted small">{keys.filter(([k]) => m.values[k] != null).map(([k, l, u]) => l + ' ' + num(m.values[k]) + ' ' + u).join(' · ')}</span>
+                      {m.note && <span className="muted small">{m.note}</span>}
                     </span>
                     <button className="icon-btn sm" aria-label="Usuń pomiar" onClick={() => { if (window.confirm('Usunąć pomiar?')) db.measurements.delete(m.id); }}>×</button>
                   </div>
