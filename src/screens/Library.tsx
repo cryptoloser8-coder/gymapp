@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
 import { db, EQUIPMENT, MUSCLES, type Exercise } from '../db';
-import { abbr, fmtW, isBw, sessionsFor, targetWeight } from '../logic';
+import { abbr, fmtW, isBw, sessionsFor, target } from '../logic';
 import { nav } from '../router';
 import { Chip, Icon, ICONS, TopBar } from '../components/ui';
 
@@ -20,7 +20,8 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
   const currentWeight = (e: Exercise) => {
     const pi = data.planItems.filter((i) => i.exerciseId === e.id && !data.plans.find((p) => p.id === i.planId)?.archived).sort((a, b) => b.id - a.id)[0];
     if (!pi) return '';
-    return fmtW(targetWeight(pi, sessionsFor(pi.id, data.sets, data.wMap)), isBw(e));
+    const t = target(pi, sessionsFor(pi.id, data.sets, data.wMap));
+    return fmtW(t.weight, isBw(e)) + ' × ' + t.reps;
   };
 
   if (creating) return <NewExercise initialName={q} onDone={(e) => { setCreating(false); if (e && onPick) onPick(e); }} />;

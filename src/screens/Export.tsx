@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { AllData } from '../data';
 import { ALL_TABLES, db } from '../db';
 import {
-  activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, resolveScope, ruleTxt, sessionsFor, strengthProgress, targetWeight, type Scope
+  activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, resolveScope, ruleTxt, sessionsFor, strengthProgress, target, type Scope
 } from '../logic';
 import { DEFAULT_REST_KEY, defaultRest } from '../timer';
 import { Chip, TopBar } from '../components/ui';
@@ -17,8 +17,8 @@ export function aiSummary(data: AllData) {
     L.push('### ' + p.name);
     data.planItems.filter((i) => i.planId === p.id).forEach((i) => {
       const e = data.exMap.get(i.exerciseId);
-      const cur = targetWeight(i, sessionsFor(i.id, data.sets, data.wMap));
-      L.push('- ' + e?.name + ': ' + i.sets + '×' + i.reps + ' @ ' + fmtW(cur, isBw(e)) + ' (start ' + fmtW(i.baseWeight, isBw(e)) + ', ' + ruleTxt(i) + ', przerwa ' + i.restSec + ' s)');
+      const t = target(i, sessionsFor(i.id, data.sets, data.wMap));
+      L.push('- ' + e?.name + ': ' + i.sets + '×' + t.reps + ' @ ' + fmtW(t.weight, isBw(e)) + ' (start ' + fmtW(i.baseWeight, isBw(e)) + ', ' + ruleTxt(i) + ', przerwa ' + i.restSec + ' s)' + (i.note ? '. Notatka: ' + i.note : ''));
     });
   });
   const block = (title: string, scope: Scope) => {
@@ -46,7 +46,8 @@ export function aiSummary(data: AllData) {
     L.push('', '## Ostatnie treningi');
     recent.forEach((w) => {
       const s = data.sets.filter((x) => x.workoutId === w.id && x.done);
-      L.push('- ' + fmtD(w.startedAt, true) + ' ' + w.name + ': ' + s.length + ' serii');
+      L.push('- ' + fmtD(w.startedAt, true) + ' ' + w.name + ': ' + s.length + ' serii' + (w.note ? '. Notatka: ' + w.note : ''));
+      Object.entries(w.exNotes ?? {}).forEach(([pid, n]) => { if (!n) return; const pi = data.planItems.find((x) => x.id === Number(pid)); L.push('  - ' + (data.exMap.get(pi?.exerciseId ?? -1)?.name ?? 'ćwiczenie') + ': ' + n); });
     });
   }
   return L.join('\n');
@@ -76,11 +77,11 @@ export default function Export({ data }: { data: AllData }) {
     download('silownia-' + stamp + '.json', JSON.stringify(out, null, 2), 'application/json');
   };
   const exportCsv = () => {
-    const rows: unknown[][] = [['data', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia', 'cel_powt', 'zrobiona']];
+    const rows: unknown[][] = [['data', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia', 'cel_powt', 'zrobiona', 'notatka_ćwiczenia', 'notatka_treningu']];
     data.sets.forEach((s) => {
       const w = data.wMap.get(s.workoutId);
       if (!w?.endedAt) return;
-      rows.push([w.startedAt.slice(0, 10), w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.done ? 'tak' : 'nie']);
+      rows.push([w.startedAt.slice(0, 10), w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.done ? 'tak' : 'nie', s.idx === 0 ? w.exNotes?.[s.planItemId] ?? '' : '', s.idx === 0 ? w.note ?? '' : '']);
     });
     download('silownia-serie-' + stamp + '.csv', csv(rows), 'text/csv');
     const keys = measureKeys(data.measurements);

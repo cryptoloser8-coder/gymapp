@@ -56,6 +56,7 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
                 {fmtW(arr.find((s) => !s.done)?.weight ?? arr[0].weight, bw)} <Icon d={ICONS.edit} size={14} />
               </button>
             </div>
+            {pi?.note && <div className="ex-note">Notatka: {pi.note}</div>}
             {editing === pid && <SetEditor sets={arr} bw={bw} onClose={() => setEditing(null)} />}
             <div className="sets-row">
               {arr.map((s) => (
@@ -65,9 +66,15 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
                 </button>
               ))}
             </div>
+            <NoteField key={'n' + pid} value={w.exNotes?.[pid] ?? ''} placeholder="Notatka do tego ćwiczenia dziś (np. bolał bark)" small
+              onSave={(v) => db.workouts.update(w.id, { exNotes: { ...(w.exNotes ?? {}), [pid]: v } })} />
           </div>
         );
       })}
+      <div className="card pad col gap-s">
+        <span className="strong">Notatka do treningu</span>
+        <NoteField value={w.note ?? ''} placeholder="Jak poszło, samopoczucie, sen…" onSave={(v) => db.workouts.update(w.id, { note: v })} open />
+      </div>
       <p className="note">Dotknij serii, aby ją odhaczyć: stoper przerwy włączy się sam. Ołówek przy ciężarze zmienia ciężar i powtórzenia.</p>
       <button className="btn ghost danger" onClick={() => { if (window.confirm('Odrzucić ten trening? Serie nie zostaną zapisane.')) { timer.stop(); discardWorkout(w.id); } }}>Odrzuć trening</button>
     </div>
@@ -154,5 +161,17 @@ function SetEditor({ sets, bw, onClose }: { sets: WorkoutSet[]; bw: boolean; onC
         <button className="btn ghost sm" onClick={removeSet}>− seria</button>
       </div>
     </div>
+  );
+}
+
+/** Pole notatki: zapisuje się samo po wyjściu z pola. */
+function NoteField({ value, placeholder, onSave, small, open: startOpen }: { value: string; placeholder: string; onSave: (v: string) => void; small?: boolean; open?: boolean }) {
+  const [open, setOpen] = useState(!!startOpen || !!value);
+  const [v, setV] = useState(value);
+  useEffect(() => { setV(value); }, [value]);
+  if (!open) return <button className="link small ex-note-add" onClick={() => setOpen(true)}>+ Notatka</button>;
+  return (
+    <textarea className={'input textarea' + (small ? ' ex-note-input' : '')} rows={small ? 1 : 2} value={v} placeholder={placeholder}
+      onChange={(e) => setV(e.target.value)} onBlur={() => { if (v !== value) onSave(v.trim()); }} />
   );
 }

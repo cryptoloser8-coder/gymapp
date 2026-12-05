@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
-import { fmtD, fmtW, isBw, nextStepTxt, num, ruleTxt, sessionsFor, targetWeight, toDate, FREQ_TXT } from '../logic';
+import { pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, ruleTxt, sessionsFor, target, toDate, FREQ_TXT } from '../logic';
 import { nav } from '../router';
 import { Bars, Chip, TopBar } from '../components/ui';
 
@@ -27,9 +27,15 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
 
   const plan = data.plans.find((p) => p.id === pi.planId);
   const sessions = sessionsFor(pi.id, data.sets, data.wMap);
-  const cur = targetWeight(pi, sessions);
-  const pts = sessions.slice(compact ? -6 : -8).map((s) => ({ val: s.weight, label: fmtD(s.date), text: num(s.weight) }));
-  const allPts = pts.concat([{ val: cur, label: 'dziś', text: num(cur), cur: true } as never]);
+  const tgt = target(pi, sessions);
+  const cur = tgt.weight;
+  const nxt = nextTarget(pi, tgt);
+  const mode = pi.mode ?? 'weight';
+  const byReps = mode === 'reps' || (mode === 'double' && bw && !cur);
+  const pts: { val: number; label: string; text: string; cur?: boolean }[] = sessions.slice(compact ? -6 : -8).map((s) => byReps
+    ? { val: s.reps, label: fmtD(s.date), text: String(s.reps) }
+    : { val: s.weight + (mode === 'double' ? s.reps / 100 : 0), label: fmtD(s.date), text: mode === 'double' ? num(s.weight) + '×' + s.reps : num(s.weight) });
+  const allPts = pts.concat([byReps ? { val: tgt.reps, label: 'dziś', text: String(tgt.reps), cur: true } : { val: cur + (mode === 'double' ? tgt.reps / 100 : 0), label: 'dziś', text: mode === 'double' ? num(cur) + '×' + tgt.reps : num(cur), cur: true }]);
   const hist = sessions.slice().reverse();
   const n = sessions.length;
   const weeks = n ? Math.max(1, Math.round((Date.now() - toDate(sessions[0].date).getTime()) / (7 * 864e5))) : 0;
@@ -43,33 +49,34 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
       )}
       <div className={'stat-grid' + (compact ? '' : ' wide4')}>
         <div className="stat hi">
-          <span className="kicker">CIĘŻAR NA DZIŚ</span>
-          <span className="stat-big">{fmtW(cur, bw)}</span>
-          <span className="small strong">{pi.sets} × {pi.reps}</span>
+          <span className="kicker">{mode === 'weight' ? 'CIĘŻAR NA DZIŚ' : 'CEL NA DZIŚ'}</span>
+          <span className="stat-big">{mode === 'weight' ? fmtW(cur, bw) : (bw && !cur ? '' : fmtW(cur, bw) + ' × ') + tgt.reps + (bw && !cur ? ' powt.' : '')}</span>
+          <span className="small strong">{pi.sets} × {tgt.reps}</span>
         </div>
         <div className="stat">
           <span className="muted small">Robisz od</span>
           <span className="strong">{fmtD(n ? sessions[0].date : pi.startDate, true)}</span>
-          <span className="muted small">{n ? weeks + ' tyg. · ' + n + ' treningów' : 'zaczynasz dziś'}</span>
+          <span className="muted small">{n ? weeks + ' tyg. · ' + pluralWorkouts(n) : 'zaczynasz dziś'}</span>
         </div>
         <div className="stat">
           <span className="muted small">Progresja w {plan?.name}</span>
-          <span className="strong">{pi.step ? '+' + num(pi.step) + ' kg' : 'Brak'}</span>
-          <span className="muted small">{pi.step ? FREQ_TXT[pi.freq] : 'stały ciężar'}</span>
+          <span className="strong">{mode === 'weight' ? (pi.step ? '+' + num(pi.step) + ' kg' : 'Brak') : mode === 'reps' ? '+' + (pi.repStep || 1) + ' powt.' : pi.reps + '–' + (pi.repsMax ?? pi.reps) + ' powt., +' + num(pi.step) + ' kg'}</span>
+          <span className="muted small">{mode === 'weight' && !pi.step ? 'stały ciężar' : FREQ_TXT[pi.freq]}</span>
         </div>
         <div className="stat">
           <span className="muted small">Następny cel</span>
-          <span className="strong">{fmtW(cur + pi.step, bw)}</span>
+          <span className="strong">{fmtW(nxt.weight, bw)} × {nxt.reps}</span>
           <span className="muted small">{nextStepTxt(pi, sessions)}</span>
         </div>
       </div>
       <div className="card pad col gap-s">
         <div className="row between">
-          <span className="strong">Ciężar roboczy trening po treningu</span>
+          <span className="strong">{byReps ? 'Powtórzenia trening po treningu' : 'Ciężar roboczy trening po treningu'}</span>
           <span className="accent small strong">{cur - pi.baseWeight >= 0 ? '+' : ''}{num(cur - pi.baseWeight)} kg od startu</span>
         </div>
         <Bars points={allPts} />
         <span className="muted small">Start: {fmtW(pi.baseWeight, bw)} · {ruleTxt(pi)}</span>
+        {pi.note && <span className="small">Notatka: {pi.note}</span>}
       </div>
       <div className="col gap-s">
         <h3 className="h-sec">Historia</h3>
@@ -77,11 +84,15 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, compact }: { 
           {hist.slice(0, compact ? 5 : 30).map((h, i) => {
             const prev = hist[i + 1];
             const diff = prev ? h.weight - prev.weight : null;
+            const rdiff = prev ? h.reps - prev.reps : 0;
+            const note = data.wMap.get(h.workoutId)?.exNotes?.[pi.id];
+            const up = (diff ?? 0) > 0 || (diff === 0 && rdiff > 0);
             return (
               <div className="hist-row" key={h.workoutId}>
                 <span className="muted">{fmtD(h.date, true)}</span>
                 <span className="strong">{h.setsDone}/{h.setsTotal} × {h.reps} @ {fmtW(h.weight, bw)}</span>
-                <span className={'small strong right ' + (diff && diff > 0 ? 'accent' : 'muted')}>{diff === null ? 'start' : diff > 0 ? '+' + num(diff) + ' kg' : diff < 0 ? num(diff) + ' kg' : 'bez zmian'}</span>
+                <span className={'small strong right ' + (up ? 'accent' : 'muted')}>{diff === null ? 'start' : diff > 0 ? '+' + num(diff) + ' kg' : diff < 0 ? num(diff) + ' kg' : rdiff > 0 ? '+' + rdiff + ' powt.' : rdiff < 0 ? rdiff + ' powt.' : 'bez zmian'}</span>
+                {note && <span className="muted small hist-note">{note}</span>}
               </div>
             );
           })}

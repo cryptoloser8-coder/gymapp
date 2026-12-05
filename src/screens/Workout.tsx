@@ -28,6 +28,7 @@ export default function WorkoutView({ data, workoutId }: { data: AllData; workou
         <div className="stat"><span className="muted small">Serie</span><span className="strong">{sets.filter((s) => s.done).length}/{sets.length}</span></div>
         <div className="stat"><span className="muted small">Objętość</span><span className="strong">{num(Math.round(vol))} kg</span></div>
       </div>
+      {w.note && <div className="card pad"><span className="muted small">Notatka do treningu</span><p className="note" style={{ color: 'var(--text)' }}>{w.note}</p></div>}
       <div className="list card">
         {[...byEx.values()].map((arr) => {
           const e = data.exMap.get(arr[0].exerciseId);
@@ -35,6 +36,7 @@ export default function WorkoutView({ data, workoutId }: { data: AllData; workou
             <button key={arr[0].planItemId} className="list-row" onClick={() => nav('exercise/' + arr[0].exerciseId)}>
               <span className="col grow">
                 <span className="strong">{e?.name}</span>
+                {w.exNotes?.[arr[0].planItemId] && <span className="small">Notatka: {w.exNotes[arr[0].planItemId]}</span>}
                 <span className="muted small">{arr.map((s) => (s.done ? '' : '✗ ') + (isBw(e) && !s.weight ? 'MC' : fmtW(s.weight, isBw(e)).replace(' kg', '')) + '×' + s.reps).join(' · ')}</span>
               </span>
             </button>
