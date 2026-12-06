@@ -81,7 +81,7 @@ function NewCycle({ data }: { data: AllData }) {
         {copy !== null && <span className="note">Skopiuję treningi i ćwiczenia. Ciężar startowy każdego ćwiczenia = Twój obecny ciężar, więc progresja jedzie dalej, a postęp nowego cyklu liczy się od zera.</span>}
       </div>
       <label className="field"><span className="label">Notatka do cyklu (opcjonalnie)</span><textarea className="input textarea" rows={3} placeholder="np. cel: redukcja do 90 kg, 4 treningi, deload w 5. tygodniu" value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <GoalsEditor data={data} value={goals} onChange={setGoals} startDate={start} cycleId={copy ?? undefined} />
+      <GoalsEditor data={data} value={goals} onChange={setGoals} startDate={start} cycleId={copy ?? undefined} preview />
       {open.length > 0 && <p className="note">Trwający cykl ({open.map((c) => c.name).join(', ')}) zakończy się dzień przed startem nowego. Jego postęp zostaje w historii.</p>}
       <div className="sticky-foot">
         <button className="btn primary block" onClick={async () => {
