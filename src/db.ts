@@ -80,7 +80,9 @@ export interface Cycle {
 
 /** Wynik: ciężar × powtórzenia (przy ćwiczeniach na czas: sekundy). */
 export interface Lift { weight: number; reps: number }
-/** Cel siłowy w cyklu. Start bez wpisu = liczony z historii (najlepszy wynik sprzed cyklu), więc nic się nie dubluje. */
+/** Cel pomiaru ciała (np. talia): klucz jak w pomiarach, start bez wpisu = ostatni pomiar do startu cyklu. */
+export interface BodyGoal { key: string; start?: number; target?: number }
+/** Cel siłowy w cyklu. Start bez wpisu = ciężar startowy z planu cyklu albo ostatni wynik sprzed cyklu, więc nic się nie dubluje. */
 export interface LiftGoal { exerciseId: number; target: Lift; start?: Lift }
 /**
  * Cel cyklu. Waga startowa bez wpisu = ostatni pomiar sprzed startu cyklu (z historii pomiarów),
@@ -88,6 +90,7 @@ export interface LiftGoal { exerciseId: number; target: Lift; start?: Lift }
  */
 export interface CycleGoals {
   weight?: { dir?: WeightGoal; start?: number; target?: number };
+  body?: BodyGoal[]; // obwody i BF, np. talia
   lifts?: LiftGoal[];
 }
 

@@ -404,24 +404,30 @@ export interface WeightGoalStatus {
   pct?: number; // 0..1, droga od startu do celu
 }
 
-/** Ostatni pomiar wagi do danego dnia włącznie. */
-export function weightAt(meas: Measurement[], day: string) {
+/** Ostatni pomiar danego klucza (domyślnie waga) do danego dnia włącznie. */
+export function weightAt(meas: Measurement[], day: string, key = 'waga') {
   let r: { v: number; date: string } | undefined;
-  for (const m of meas) if (m.values.waga != null && m.date <= day && (!r || m.date >= r.date)) r = { v: m.values.waga, date: m.date };
+  for (const m of meas) if (m.values[key] != null && m.date <= day && (!r || m.date >= r.date)) r = { v: m.values[key], date: m.date };
   return r;
+}
+
+/** Postęp celu pomiaru w cyklu: start (wpisany albo ostatni pomiar do startu cyklu), teraz (ostatni pomiar w cyklu), cel. */
+export function measureGoalStatus(c: Cycle, meas: Measurement[], key: string, g?: { start?: number; target?: number }) {
+  const inCyc = meas.filter((m) => m.values[key] != null && m.date >= c.startDate && (!c.endDate || m.date <= c.endDate)).sort((a, b) => a.date.localeCompare(b.date));
+  const before = weightAt(meas, c.startDate, key) ?? (inCyc[0] ? { v: inCyc[0].values[key], date: inCyc[0].date } : undefined);
+  const start = g?.start != null ? { v: g.start, auto: false } as { v: number; date?: string; auto: boolean } : before ? { ...before, auto: true } : undefined;
+  const last = inCyc[inCyc.length - 1];
+  const cur = last ? { v: last.values[key], date: last.date } : undefined;
+  const target = g?.target;
+  const pct = start && target != null && cur && target !== start.v ? Math.max(0, Math.min(1, (cur.v - start.v) / (target - start.v))) : undefined;
+  return { start, cur, target, pct };
 }
 
 export function weightGoalStatus(c: Cycle, meas: Measurement[]): WeightGoalStatus {
   const g = c.goals?.weight;
-  const inCyc = meas.filter((m) => m.values.waga != null && m.date >= c.startDate && (!c.endDate || m.date <= c.endDate)).sort((a, b) => a.date.localeCompare(b.date));
-  const before = weightAt(meas, c.startDate) ?? (inCyc[0] ? { v: inCyc[0].values.waga, date: inCyc[0].date } : undefined);
-  const start = g?.start != null ? { v: g.start, auto: false } : before ? { ...before, auto: true } : undefined;
-  const last = inCyc[inCyc.length - 1];
-  const cur = last ? { v: last.values.waga, date: last.date } : undefined;
-  const target = g?.target;
-  const dir = g?.dir ?? (start && target != null ? (target < start.v ? 'cut' : target > start.v ? 'bulk' : 'keep') : undefined);
-  const pct = start && target != null && cur && target !== start.v ? Math.max(0, Math.min(1, (cur.v - start.v) / (target - start.v))) : undefined;
-  return { dir, start, cur, target, pct };
+  const st = measureGoalStatus(c, meas, 'waga', g);
+  const dir = g?.dir ?? (st.start && st.target != null ? (st.target < st.start.v ? 'cut' : st.target > st.start.v ? 'bulk' : 'keep') : undefined);
+  return { dir, ...st };
 }
 
 /** Kierunek wagi do kolorów: z cyklu (wybrany albo z celu), domyślnie redukcja. */
@@ -430,7 +436,7 @@ export const weightDir = (c: Cycle | undefined, meas: Measurement[]): WeightGoal
 export type LiftKind = 'kg' | 'reps' | 'time';
 export interface LiftGoalStatus {
   kind: LiftKind;
-  start?: Lift & { date?: string; auto: boolean };
+  start?: Lift & { date?: string; auto: boolean; from?: 'plan' | 'last' };
   cur?: Lift & { date: string };
   target: Lift;
   achieved: boolean;
@@ -445,15 +451,26 @@ export function liftKind(e: Exercise | undefined, target: Lift): LiftKind {
 }
 const liftMetric = (k: LiftKind, l: Lift) => (k === 'kg' ? epley(l.weight, l.reps) : l.reps);
 
-export function liftGoalStatus(g: LiftGoal, c: Cycle, e: Exercise | undefined, efforts: Effort[]): LiftGoalStatus {
+/**
+ * Postęp celu siłowego. Start bez wpisu: ciężar startowy z planu cyklu (planStart), a gdy ćwiczenia nie ma w planie,
+ * ostatni wynik sprzed cyklu (najlepsza seria z ostatniego dnia, nie rekord sprzed lat).
+ */
+export function liftGoalStatus(g: LiftGoal, c: Cycle, e: Exercise | undefined, efforts: Effort[], planStart?: Lift): LiftGoalStatus {
   const kind = liftKind(e, g.target);
   const ok = (x: Effort) => (kind === 'time' ? x.timed : !x.timed);
   const day = (x: Effort) => x.date.slice(0, 10);
   const best = (arr: Effort[]) => arr.filter(ok).reduce<Effort | undefined>((a, x) => (!a || liftMetric(kind, x) > liftMetric(kind, a) ? x : a), undefined);
-  const before = best(efforts.filter((x) => day(x) < c.startDate));
+  // ostatni dzień z wynikiem przed cyklem; serie z treningów mają pierwszeństwo przed wpisanymi rekordami
+  const prior = efforts.filter((x) => ok(x) && day(x) < c.startDate);
+  const priorW = prior.filter((x) => x.source === 'workout');
+  const pool = priorW.length ? priorW : prior;
+  const lastDay = pool.reduce((m, x) => (day(x) > m ? day(x) : m), '');
+  const before = best(pool.filter((x) => day(x) === lastDay));
   const inCyc = efforts.filter((x) => day(x) >= c.startDate && (!c.endDate || day(x) <= c.endDate));
   const now = best(inCyc);
-  const start = g.start ? { ...g.start, auto: false } : before ? { weight: before.weight, reps: before.reps, date: before.date, auto: true } : undefined;
+  const start: LiftGoalStatus['start'] = g.start ? { ...g.start, auto: false }
+    : planStart ? { ...planStart, auto: true, from: 'plan' }
+    : before ? { weight: before.weight, reps: before.reps, date: before.date, auto: true, from: 'last' } : undefined;
   const cur = now ? { weight: now.weight, reps: now.reps, date: now.date } : undefined;
   const achieved = inCyc.filter(ok).some((x) => x.weight >= g.target.weight - 1e-9 && x.reps >= g.target.reps);
   const tm = liftMetric(kind, g.target), sm = start ? liftMetric(kind, start) : undefined, cm = cur ? liftMetric(kind, cur) : undefined;
