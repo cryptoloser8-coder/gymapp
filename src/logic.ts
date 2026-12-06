@@ -138,8 +138,10 @@ export interface Target { weight: number; reps: number; }
 function triggered(pi: PlanItem, sessions: Session[], now: Date) {
   const last = sessions[sessions.length - 1];
   if (last.result?.full === false || last.result?.feel === 'fail') return false; // nie podnosimy po niepełnym ćwiczeniu
+  // niezrobione serie albo mniej powtórzeń niż cel też blokują krok (chyba że w podsumowaniu zaznaczysz „Tak, wszystkie”)
+  if (!last.allDone && last.result?.full !== true) return false;
   if (pi.freq === 'session') return true;
-  if (pi.freq === 'allsets') return last.allDone;
+  if (pi.freq === 'allsets') return last.allDone || last.result?.full === true;
   // co tydzień: od pierwszej sesji na obecnym ciężarze i powtórzeniach minęło >= 6 dni
   return (now.getTime() - new Date(firstAtCurrent(sessions).date).getTime()) / 864e5 >= 6;
 }

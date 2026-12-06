@@ -317,7 +317,7 @@ select.input option, select.input optgroup { background: var(--card); color: var
 .tc-unit { fill: #8A909A; font-size: 11px; font-weight: 600; }
 .tc-break line { stroke: #8A909A; stroke-width: 1.5; }
 .tc-break-bg { fill: rgba(255, 255, 255, 0.025); }
-.lg-dot.main { background: var(--accent); }
+.lg-dot.acc { background: var(--accent); }
 .lg-ring { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px dashed var(--accent); margin-right: 4px; vertical-align: middle; }
 .lg-dash { display: inline-block; width: 16px; height: 0; border-top: 2px dashed var(--accent); opacity: 0.6; margin-right: 4px; vertical-align: middle; }
 .chips.sm { gap: 6px; }

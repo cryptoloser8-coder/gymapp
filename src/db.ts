@@ -231,7 +231,8 @@ db.on('populate', async (tx) => {
 export async function loadSamplePlans() {
   const ex = await db.exercises.toArray();
   const byName = (n: string) => ex.find((e) => e.name === n)?.id;
-  const today = new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const plans: [string, [string, number, number, number, number][]][] = [
     ['Push A', [
       ['Wyciskanie sztangi na ławce płaskiej', 4, 6, 60, 2.5],

@@ -44,7 +44,8 @@ export function RestTimerProvider({ children }: { children: ReactNode }) {
     try { return { ...JSON.parse(localStorage.getItem(KEY) || ''), }; } catch { return { endAt: null, remainingPaused: null, total: 90, label: '', visible: false }; }
   });
   const [now, setNow] = useState(Date.now());
-  const fired = useRef<number | null>(null);
+  // przerwa, która skończyła się, zanim otworzyłeś apkę, nie piszczy drugi raz
+  const fired = useRef<number | null>(state.endAt && state.endAt <= Date.now() ? state.endAt : null);
 
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(state)); }, [state]);
   useEffect(() => {

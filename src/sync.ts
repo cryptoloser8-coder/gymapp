@@ -225,7 +225,15 @@ async function push(uid: string) {
     changed.forEach((r) => { rows.push({ user_id: uid, tbl: t, id: r.id, data: r, deleted: false, updated_at: r._u }); maxU = Math.max(maxU, r._u); });
   }
   const dead = readDead();
-  dead.forEach((d) => rows.push({ user_id: uid, tbl: d.t, id: d.id, data: null, deleted: true, updated_at: startedAt }));
+  // wiersz usunięty i dodany na nowo z tym samym id (np. wczytanie kopii JSON) wysyłamy raz, jako istniejący
+  const seen = new Set(rows.map((r) => (r as { tbl: string }).tbl + ':' + (r as { id: number }).id));
+  for (const d of dead) {
+    const key = d.t + ':' + d.id;
+    if (seen.has(key)) continue;
+    if (await db.table(d.t).get(d.id)) continue; // wiersz znów istnieje: nie kasujemy go w chmurze
+    seen.add(key);
+    rows.push({ user_id: uid, tbl: d.t, id: d.id, data: null, deleted: true, updated_at: startedAt });
+  }
   if (rows.length) await upsert(rows);
   // usunięcia zgłoszone w trakcie wysyłania zostają na następny raz
   writeDead(readDead().slice(dead.length));
