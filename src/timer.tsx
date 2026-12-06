@@ -5,13 +5,14 @@ export interface RestTimerState {
   remainingPaused: number | null; // sekundy, gdy pauza
   total: number; // sekundy
   label: string;
+  sub?: string; // co będzie po przerwie (np. następna seria)
   visible: boolean;
 }
 
 interface Ctx {
   state: RestTimerState;
   remaining: number;
-  start: (sec: number, label?: string) => void;
+  start: (sec: number, label?: string, sub?: string) => void;
   add: (sec: number) => void;
   togglePause: () => void;
   stop: () => void;
@@ -64,9 +65,9 @@ export function RestTimerProvider({ children }: { children: ReactNode }) {
     }
   }, [remaining, state.endAt]);
 
-  const start = useCallback((sec: number, label = '') => {
+  const start = useCallback((sec: number, label = '', sub = '') => {
     setNow(Date.now());
-    setState({ endAt: Date.now() + sec * 1000, remainingPaused: null, total: sec, label, visible: true });
+    setState({ endAt: Date.now() + sec * 1000, remainingPaused: null, total: sec, label, sub, visible: true });
   }, []);
   const add = useCallback((sec: number) => setState((s) => {
     if (s.endAt) {

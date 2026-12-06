@@ -6,7 +6,10 @@ import { syncConfigured, useSync } from './sync';
 import { nav, useRoute } from './router';
 import { Icon, ICONS } from './components/ui';
 import RestTimer from './components/RestTimer';
+import { useRestTimer } from './timer';
 import Home from './screens/Home';
+import PlanScreen from './screens/Plan';
+import More from './screens/More';
 import Library from './screens/Library';
 import Editor from './screens/Editor';
 import Live from './screens/Live';
@@ -36,37 +39,46 @@ export default function App() {
   const wide = useWide();
   const cycle = useSelectedCycle(data);
   const sync = useSync();
+  const timer = useRestTimer();
   if (!data) return <div className="loading">Ładowanie…</div>;
 
   const [r0, r1, r2] = route;
   const live = data.workouts.find((w) => !w.endedAt);
   let screen;
   switch (r0) {
+    case 'plan': screen = <PlanScreen data={data} />; break;
+    case 'more': screen = <More data={data} />; break;
     case 'library': screen = <Library data={data} />; break;
     case 'editor': screen = <Editor key={route.join('/')} data={data} planId={r1 && r1 !== 'new' ? Number(r1) : null} cycleId={r1 === 'new' ? Number(r2) || cycle?.id : undefined} />; break;
     case 'cycles': screen = <Cycles key={route.join('/')} data={data} creating={r1 === 'new'} editId={r1 === 'edit' ? Number(r2) : undefined} />; break;
     case 'live': screen = <Live data={data} workoutId={Number(r1)} wide={wide} />; break;
     case 'exercise': screen = <Detail key={r1 + '/' + (r2 ?? '')} data={data} exerciseId={Number(r1)} fromItem={Number(r2) || undefined} />; break;
     case 'progress': screen = <Progress key={route.join('/')} data={data} scope={parseScope(route.slice(1))} />; break;
-    case 'body': screen = <Progress data={data} scope={{ kind: 'all' }} seg="body" />; break;
-    case 'measure': screen = <Measure data={data} />; break;
+    case 'body': screen = <Progress key={route.join('/')} data={data} scope={parseScope(route.slice(1))} seg="body" />; break;
+    case 'measure': screen = <Measure key={r1 ?? 'new'} data={data} editId={r1 ? Number(r1) : undefined} />; break;
     case 'export': screen = <Export data={data} />; break;
     case 'import': screen = <Import data={data} />; break;
     case 'account': screen = <Account data={data} />; break;
     case 'workout': screen = r2 === 'edit' ? <WorkoutEdit key={r1} data={data} workoutId={Number(r1)} /> : <WorkoutView data={data} workoutId={Number(r1)} />; break;
     case 'past': screen = <PastWorkout data={data} cycleId={Number(r1) || cycle?.id} />; break;
-    default: screen = <Home data={data} />;
+    default: screen = <Home data={data} wide={wide} />;
   }
-  const tab = r0 === 'cycles' ? 'home' : r0 === 'library' || r0 === 'exercise' ? 'lib' : r0 === 'progress' || r0 === 'export' || r0 === 'import' || r0 === 'measure' || r0 === 'body' ? 'stats' : r0 === 'live' ? 'live' : r0 === 'account' ? 'account' : 'home';
+  const tab = ['plan', 'cycles', 'editor', 'library', 'exercise'].includes(r0) ? 'plan'
+    : ['progress', 'body', 'measure'].includes(r0) ? 'stats'
+    : ['more', 'account', 'export', 'import'].includes(r0) ? 'more'
+    : r0 === 'live' ? 'live' : 'home';
   const items: [string, string, string, string][] = [
-    ['home', 'Treningi', ICONS.home, ''],
-    ...(live ? [['live', 'W toku', ICONS.live, 'live/' + live.id] as [string, string, string, string]] : []),
-    ['lib', 'Ćwiczenia', ICONS.lib, 'library'],
+    ['home', 'Dziś', ICONS.home, ''],
+    ...(live && wide ? [['live', 'W toku', ICONS.live, 'live/' + live.id] as [string, string, string, string]] : []),
+    ['plan', 'Plan', ICONS.lib, 'plan'],
     ['stats', 'Postępy', ICONS.stats, 'progress'],
-    ['account', !syncConfigured ? 'Ustawienia' : sync.session ? 'Konto' : 'Zaloguj', ICONS.user, 'account']
+    ['more', 'Więcej', ICONS.more, 'more']
   ];
   const syncDot = sync.error ? 'err' : sync.session ? (sync.busy ? 'busy' : 'ok') : 'off';
-  const showTabs = wide || ['', 'library', 'progress', 'account', undefined].includes(r0);
+  const syncTxt = sync.error ? 'Błąd synchronizacji' : sync.session ? (sync.busy ? 'Synchronizuję…' : 'Zsynchronizowano') : 'Niezalogowany';
+  const showTabs = wide || ['', 'plan', 'progress', 'body', 'more', undefined].includes(r0);
+  // na telefonie stoper przerwy jest zadokowany na dole: nad dolnym menu albo przy samej krawędzi
+  const docked = !wide && timer.state.visible;
 
   return (
     <div className={'app' + (wide ? ' wide' : '')}>
@@ -75,12 +87,19 @@ export default function App() {
           {wide && <span className="brand">Dziennik siłowni</span>}
           {items.map(([k, l, ic, path]) => (
             <button key={k} className={'nav-item' + (tab === k ? ' on' : '')} aria-current={tab === k ? 'page' : undefined} onClick={() => nav(path)}>
-              <span className="nav-ic"><Icon d={ic} />{k === 'account' && syncConfigured && <span className={'sync-dot ' + syncDot} aria-hidden="true" />}</span><span>{l}</span>
+              <span className="nav-ic"><Icon d={ic} w={k === 'more' ? 3 : 2} />{k === 'more' && syncConfigured && <span className={'sync-dot ' + syncDot} aria-hidden="true" />}</span><span>{l}</span>
             </button>
           ))}
           {wide && (
             <div className="nav-plans">
-              <button className="nav-cycle" onClick={() => nav('cycles')}>
+              <span className="kicker muted nav-kicker">SZYBKIE DODAWANIE</span>
+              <button className="nav-plan" onClick={() => nav('measure')}>+ Pomiar ciała</button>
+              {cycle && <button className="nav-plan" onClick={() => nav('past/' + cycle.id)}>+ Trening z przeszłości</button>}
+            </div>
+          )}
+          {wide && (
+            <div className="nav-plans">
+              <button className="nav-cycle" onClick={() => nav('plan')}>
                 <span className="kicker muted">CYKL</span>
                 <span className="strong">{cycle ? cycle.name : 'Wybierz cykl'}</span>
               </button>
@@ -90,10 +109,13 @@ export default function App() {
               {cycle && <button className="nav-plan dashed" onClick={() => nav('editor/new/' + cycle.id)}>+ Dodaj trening</button>}
             </div>
           )}
+          {wide && syncConfigured && (
+            <button className="nav-sync" onClick={() => nav('account')}><span className={'sync-dot static ' + syncDot} aria-hidden="true" />{syncTxt}</button>
+          )}
         </nav>
       )}
-      <main className={'main' + (showTabs && !wide ? ' with-tabs' : '')}>{screen}</main>
-      <RestTimer />
+      <main className={'main' + (showTabs && !wide ? ' with-tabs' : '') + (docked ? ' with-dock' : '')}>{screen}</main>
+      <RestTimer docked={!wide} aboveTabs={showTabs && !wide} />
     </div>
   );
 }

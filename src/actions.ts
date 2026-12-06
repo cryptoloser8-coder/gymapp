@@ -164,3 +164,34 @@ export async function mergeExercise(fromId: number, toId: number) {
     localStorage.setItem('import-map', JSON.stringify(m));
   } catch { /* brak mapy */ }
 }
+
+/**
+ * Ćwiczenie spoza planu dodane w trakcie treningu (albo zamiana ćwiczenia z planu na inne tylko w tym treningu).
+ * Serie dostają własny, ujemny identyfikator grupy, więc plan i jego progresja się nie zmieniają,
+ * a wynik trafia do historii ćwiczenia, postępów, rekordów i eksportu jak każda inna seria.
+ * Ciężar i powtórzenia startują od ostatniego treningu tego ćwiczenia.
+ */
+export async function addExerciseToWorkout(workoutId: number, exerciseId: number, replaceGroup?: number) {
+  const ex = await db.exercises.get(exerciseId);
+  if (!ex) return undefined;
+  const [prev, workouts] = await Promise.all([db.sets.where('exerciseId').equals(exerciseId).toArray(), db.workouts.toArray()]);
+  const wMap = new Map(workouts.map((w) => [w.id, w]));
+  const done = prev.filter((s) => s.done && s.workoutId !== workoutId && wMap.get(s.workoutId)?.endedAt);
+  const lastW = done.reduce<Workout | undefined>((m, s) => { const w = wMap.get(s.workoutId)!; return !m || w.startedAt > m.startedAt ? w : m; }, undefined);
+  const lastSets = lastW ? prev.filter((s) => s.workoutId === lastW.id) : [];
+  const top = lastSets.filter((s) => s.done).reduce((m, s) => Math.max(m, s.weight), 0);
+  const timed = lastSets.length ? lastSets[0].unit === 'time' : !!ex.timed;
+  const reps = lastSets.length ? lastSets.reduce((m, s) => Math.max(m, s.targetReps), 0) : timed ? 30 : 10;
+  const count = lastSets.length || 3;
+  const group = -Date.now();
+  await db.transaction('rw', db.sets, async () => {
+    if (replaceGroup != null) {
+      const old = await db.sets.where('workoutId').equals(workoutId).toArray();
+      await db.sets.bulkDelete(old.filter((s) => s.planItemId === replaceGroup && !s.done).map((s) => s.id));
+    }
+    for (let k = 0; k < count; k++) {
+      await db.sets.add({ workoutId, planItemId: group, exerciseId, idx: k, weight: top, reps, targetReps: reps, unit: timed ? 'time' : undefined, done: false, doneAt: null } as WorkoutSet);
+    }
+  });
+  return group;
+}

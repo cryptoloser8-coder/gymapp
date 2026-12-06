@@ -78,6 +78,15 @@ export function ruleTxt(pi: RuleFields) {
   return pi.step ? '+' + num(pi.step) + ' kg ' + FREQ_TXT[pi.freq] : 'Bez progresji';
 }
 
+/** Krótki opis progresji do etykiety: „+2,5 kg / tydz.”, „+1 powt. / trening”. */
+export function ruleShort(pi: RuleFields) {
+  const mode = pi.mode ?? 'weight';
+  const when = pi.freq === 'week' ? ' / tydz.' : pi.freq === 'session' ? ' / trening' : ' po pełnych seriach';
+  if (mode === 'reps') return fmtStep(pi.repStep || 1, pi.unit) + when;
+  if (mode === 'double') return fmtAmt(pi.reps, pi.unit) + '–' + fmtAmt(pi.repsMax ?? pi.reps, pi.unit) + ', potem +' + num(pi.step) + ' kg';
+  return pi.step ? '+' + num(pi.step) + ' kg' + when : 'bez progresji';
+}
+
 // ---------- progresja ----------
 
 export interface Session {
@@ -249,6 +258,19 @@ export function activeCycle(cycles: Cycle[]) {
   return sorted.find((c) => c.startDate <= t && (!c.endDate || c.endDate >= t)) ?? sorted.find((c) => !c.endDate) ?? sorted[0];
 }
 export const isCycleOpen = (c: Cycle) => !c.endDate || c.endDate >= todayStr();
+/** Który tydzień cyklu trwa dziś (albo w dniu zakończenia), licząc od 1. */
+export function weekOfCycle(c: Cycle, day = todayStr()) {
+  const end = c.endDate && c.endDate < day ? c.endDate : day;
+  return Math.max(1, Math.floor((toDate(end).getTime() - toDate(c.startDate).getTime()) / (7 * 864e5)) + 1);
+}
+/** Dni bieżącego tygodnia (od poniedziałku) jako YYYY-MM-DD. */
+export function weekDays(now = new Date()) {
+  const mon = new Date(now); mon.setHours(12, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  return [0, 1, 2, 3, 4, 5, 6].map((i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return dayOf(d.toISOString()); });
+}
+/** Ile dni minęło od danego dnia (YYYY-MM-DD). */
+export const daysSince = (day: string) => Math.round((toDate(todayStr()).getTime() - toDate(day).getTime()) / 864e5);
+export const agoTxt = (n: number) => (n <= 0 ? 'dziś' : n === 1 ? 'wczoraj' : n + ' dni temu');
 
 export interface ExerciseProgress {
   exerciseId: number;
