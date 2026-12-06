@@ -6,6 +6,8 @@ import { fmtD, pluralWorkouts, todayStr } from '../logic';
 import type { Cycle } from '../db';
 import { back, nav } from '../router';
 import { Chip, TopBar } from '../components/ui';
+import { cleanGoals, GoalsEditor } from '../components/CycleGoals';
+import type { CycleGoals } from '../db';
 
 /** Lista cykli: wybór cyklu, w którym pracujesz, i tworzenie nowego. */
 export default function Cycles({ data, creating, editId }: { data: AllData; creating?: boolean; editId?: number }) {
@@ -57,6 +59,7 @@ function NewCycle({ data }: { data: AllData }) {
   const [perWeek, setPerWeek] = useState(prev?.perWeek ?? 3);
   const [start, setStart] = useState(todayStr());
   const [note, setNote] = useState('');
+  const [goals, setGoals] = useState<CycleGoals>({});
   const [copy, setCopy] = useState<number | null>(prev && data.plans.some((p) => p.cycleId === prev.id && !p.archived) ? prev.id : null);
   const source = data.cycles.filter((c) => data.plans.some((p) => p.cycleId === c.id && !p.archived));
   const open = data.cycles.filter((c) => !c.endDate && c.startDate <= start);
@@ -78,10 +81,11 @@ function NewCycle({ data }: { data: AllData }) {
         {copy !== null && <span className="note">Skopiuję treningi i ćwiczenia. Ciężar startowy każdego ćwiczenia = Twój obecny ciężar, więc progresja jedzie dalej, a postęp nowego cyklu liczy się od zera.</span>}
       </div>
       <label className="field"><span className="label">Notatka do cyklu (opcjonalnie)</span><textarea className="input textarea" rows={3} placeholder="np. cel: redukcja do 90 kg, 4 treningi, deload w 5. tygodniu" value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <GoalsEditor data={data} value={goals} onChange={setGoals} startDate={start} cycleId={copy ?? undefined} />
       {open.length > 0 && <p className="note">Trwający cykl ({open.map((c) => c.name).join(', ')}) zakończy się dzień przed startem nowego. Jego postęp zostaje w historii.</p>}
       <div className="sticky-foot">
         <button className="btn primary block" onClick={async () => {
-          const id = await createCycle({ name: name.trim() || 'Cykl', startDate: start, perWeek, copyFrom: copy, note: note.trim() || undefined });
+          const id = await createCycle({ name: name.trim() || 'Cykl', startDate: start, perWeek, copyFrom: copy, note: note.trim() || undefined, goals: cleanGoals(goals) });
           if (copy === null) nav('editor/new/' + id); else nav('');
         }}>{copy === null ? 'Utwórz cykl i dodaj pierwszy trening' : 'Utwórz cykl'}</button>
       </div>
@@ -123,13 +127,14 @@ function EditCycle({ data, cycle }: { data: AllData; cycle: Cycle }) {
   const [ended, setEnded] = useState(!!cycle.endDate);
   const [end, setEnd] = useState(cycle.endDate ?? todayStr());
   const [note, setNote] = useState(cycle.note ?? '');
+  const [goals, setGoals] = useState<CycleGoals>(cycle.goals ?? {});
   const ws = data.workouts.filter((w) => w.cycleId === cycle.id && w.endedAt).map((w) => w.startedAt.slice(0, 10)).sort();
   const before = ws.filter((d) => d < start).length;
   const after = ended ? ws.filter((d) => d > end).length : 0;
   const bad = ended && end < start;
   const save = async () => {
     await db.transaction('rw', db.cycles, db.plans, db.planItems, async () => {
-      await db.cycles.update(cycle.id, { name: name.trim() || cycle.name, perWeek, startDate: start, endDate: ended ? end : null, note: note.trim() });
+      await db.cycles.update(cycle.id, { name: name.trim() || cycle.name, perWeek, startDate: start, endDate: ended ? end : null, note: note.trim(), goals: cleanGoals(goals) });
       // ćwiczenia, które startowały razem z cyklem, startują z nową datą
       if (start !== cycle.startDate) {
         const pids = data.plans.filter((p) => p.cycleId === cycle.id).map((p) => p.id);
@@ -156,6 +161,7 @@ function EditCycle({ data, cycle }: { data: AllData; cycle: Cycle }) {
         {ended && <input className="input" type="date" aria-label="Koniec cyklu" value={end} onChange={(e) => e.target.value && setEnd(e.target.value)} />}
       </div>
       <label className="field"><span className="label">Notatka do cyklu</span><textarea className="input textarea" rows={4} placeholder="np. cel cyklu, dieta, jak się czułeś, co zmienić w następnym" value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <GoalsEditor data={data} value={goals} onChange={setGoals} startDate={start} cycleId={cycle.id} />
       {bad && <p className="note warn">Koniec nie może być przed startem.</p>}
       {(before > 0 || after > 0) && <p className="note warn">{before > 0 ? before + ' treningów z tego cyklu jest przed nową datą startu' : ''}{before > 0 && after > 0 ? ', a ' : ''}{after > 0 ? after + ' po dacie końca' : ''}. Zostaną w cyklu, ale sprawdź, czy daty się zgadzają.</p>}
       <div className="sticky-foot"><button className="btn primary block" disabled={bad} onClick={save}>Zapisz zmiany</button></div>

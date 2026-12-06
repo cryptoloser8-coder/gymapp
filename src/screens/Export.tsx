@@ -5,6 +5,7 @@ import {
   activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, effortsFor, epley, fmtAmt, fmtSec, pluralSets, recordsOf, resolveScope, resultTxt, ruleTxt, sessionsFor, strengthProgress, target, type Scope
 } from '../logic';
 import { TopBar } from '../components/ui';
+import { goalsText } from '../components/CycleGoals';
 import { nav } from '../router';
 
 /** Tekst dla AI: plany, progres (całość + aktywny cykl) i pomiary. */
@@ -14,7 +15,8 @@ export function aiSummary(data: AllData) {
   const cyc = ac0 ? [ac0] : [];
   L.push('## Treningi w cyklu' + (ac0 ? ' „' + ac0.name + '” (od ' + fmtD(ac0.startDate, true) + (ac0.perWeek ? ', ' + ac0.perWeek + '× w tygodniu' : '') + ')' : '') + ': ciężar na dziś i progresja');
   if (ac0?.note) L.push('Notatka do cyklu: ' + ac0.note);
-  L.push('Cel wagi: ' + ({ cut: 'redukcja', bulk: 'masa', keep: 'utrzymanie' } as const)[data.settings.weightGoal ?? 'cut']);
+  const gl = ac0 ? goalsText(data, ac0) : [];
+  if (gl.length) L.push('Cele cyklu:', ...gl.map((x) => '- ' + x));
   data.plans.filter((p) => !p.archived && cyc.some((c) => c.id === p.cycleId)).forEach((p) => {
     L.push('### ' + p.name);
     data.planItems.filter((i) => i.planId === p.id).forEach((i) => {
@@ -125,6 +127,13 @@ export default function Export({ data }: { data: AllData }) {
     data.prs.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach((p) => prRows.push([p.date, data.exMap.get(p.exerciseId)?.name, num(p.weight), p.reps, p.unit === 'time' ? 's' : 'powt', p.unit === 'time' ? '' : num(Math.round(epley(p.weight, p.reps) * 10) / 10), p.note ?? '']));
     download('silownia-rekordy-' + stamp + '.csv', csv(prRows), 'text/csv');
   };
+  const csvCycles = () => {
+    const rows: unknown[][] = [['cykl', 'start', 'koniec', 'treningów_w_tygodniu', 'treningi_zrobione', 'notatka', 'cele']];
+    [...data.cycles].sort((a, b) => a.startDate.localeCompare(b.startDate)).forEach((c) => rows.push([
+      c.name, c.startDate, c.endDate ?? '', c.perWeek ?? '', data.workouts.filter((w) => w.endedAt && w.cycleId === c.id).length, c.note ?? '', goalsText(data, c).join(' | ')
+    ]));
+    download('silownia-cykle-' + stamp + '.csv', csv(rows), 'text/csv');
+  };
   const csvEx = () => {
     const exRows: unknown[][] = [['nazwa', 'partie', 'sprzęt', 'na_czas']];
     data.exercises.forEach((e) => exRows.push([e.name, (e.muscles ?? [e.muscle]).join(', '), e.equipment, e.timed ? 'tak' : '']));
@@ -163,6 +172,7 @@ export default function Export({ data }: { data: AllData }) {
             <button className="btn" onClick={csvMeas} disabled={!data.measurements.length}>Pomiary ciała</button>
             <button className="btn" onClick={csvPrs} disabled={!data.prs.length}>Rekordy wpisane</button>
             <button className="btn" onClick={csvEx}>Ćwiczenia</button>
+            <button className="btn" onClick={csvCycles} disabled={!data.cycles.length}>Cykle i cele</button>
           </div>
         </div>
         <button className="btn ghost" onClick={() => fileRef.current?.click()}>Wczytaj kopię JSON</button>

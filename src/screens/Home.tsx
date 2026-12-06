@@ -6,6 +6,7 @@ import { nav } from '../router';
 import { useState } from 'react';
 import { syncConfigured, useSync } from '../sync';
 import { Empty, Icon, ICONS } from '../components/ui';
+import { GoalsView } from '../components/CycleGoals';
 
 /** Ekran główny: wybrany cykl → jego treningi → start. */
 export default function Home({ data }: { data: AllData }) {
@@ -75,6 +76,7 @@ export default function Home({ data }: { data: AllData }) {
           <span className="h-sub">{cycle.name}</span>
           <span className="muted small">od {fmtD(cycle.startDate, true)}{cycle.endDate ? ' do ' + fmtD(cycle.endDate, true) : ''} · {cPlans.length} {cPlans.length === 1 ? 'trening' : 'treningi'} w cyklu{cycle.perWeek ? ' · w tym tygodniu ' + thisWeek + '/' + cycle.perWeek : ''}</span>
           {cycle.note && <span className="small cycle-note clamp2">{cycle.note}</span>}
+          <GoalsView data={data} cycle={cycle} compact links={false} />
         </span>
         <span className="muted small row">Zmień <Icon d={ICONS.chevron} size={16} /></span>
       </button>

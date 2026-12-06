@@ -3,11 +3,12 @@ import type { ExerciseProgress } from '../logic';
 import type { AllData } from '../data';
 import { CycleActions } from './Cycles';
 import {
-  activeCycle, effortsFor, fmtD, fmtSec, fmtW, recordsOf, isBw, measInScope, num, pluralWorkouts, resolveScope, strengthProgress, type Scope
+  activeCycle, weightDir, effortsFor, fmtD, fmtSec, fmtW, recordsOf, isBw, measInScope, num, pluralWorkouts, resolveScope, strengthProgress, type Scope
 } from '../logic';
 import { nav } from '../router';
 import { Chip, Empty, Spark } from '../components/ui';
 import BodyView from '../components/Body';
+import { GoalsView } from '../components/CycleGoals';
 import TimeChart from '../components/Chart';
 
 export function parseScope(parts: string[]): Scope {
@@ -61,6 +62,7 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
             <CycleActions data={data} id={scopeCycle.id} />
           </div>
           {scopeCycle.note && <span className="small cycle-note">{scopeCycle.note}</span>}
+          <GoalsView data={data} cycle={scopeCycle} compact />
           {cyclePlans.length > 1 && (
             <div className="chips wrap">
               <Chip active={scope.kind === 'cycle'} onClick={() => nav(scopePath({ kind: 'cycle', id: scopeCycle.id }))}>Cały cykl</Chip>
@@ -116,7 +118,7 @@ export default function Progress({ data, scope, seg: segIn }: { data: AllData; s
         </div>
         </div>
       ) : (
-        <BodyView data={data} meas={meas} />
+        <BodyView data={data} meas={meas} goal={weightDir(scopeCycle ?? ac, data.measurements)} />
       )}
     </div>
   );

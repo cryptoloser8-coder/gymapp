@@ -1,22 +1,15 @@
 import SyncCard from '../components/SyncCard';
 import { Chip } from '../components/ui';
 import { saveSettings, type AllData } from '../data';
-import type { WeightGoal } from '../db';
 import { fmtSec } from '../logic';
 import { beep } from '../timer';
 import { syncConfigured } from '../sync';
 
-const GOALS: [WeightGoal, string, string][] = [
-  ['cut', 'Redukcja', 'spadek wagi na zielono'],
-  ['bulk', 'Masa', 'wzrost wagi na zielono'],
-  ['keep', 'Utrzymanie', 'zmiany wagi bez koloru']
-];
 
 /** Konto (logowanie, synchronizacja) i ustawienia apki. */
 export default function Account({ data }: { data: AllData }) {
   const s = data.settings;
   const rest = s.restSec ?? 90;
-  const goal = s.weightGoal ?? 'cut';
   return (
     <div className="page">
       <header className="page-head"><h1 className="h-title">{syncConfigured ? 'Konto i ustawienia' : 'Ustawienia'}</h1></header>
@@ -28,11 +21,7 @@ export default function Account({ data }: { data: AllData }) {
           <div className="chips wrap">{[60, 90, 120, 180].map((v) => <Chip key={v} active={rest === v} onClick={() => saveSettings({ restSec: v })}>{fmtSec(v)}</Chip>)}</div>
           <span className="note">Przerwę każdego ćwiczenia zmienisz w planie treningu.</span>
         </div>
-        <div className="field">
-          <span className="label">Cel wagi</span>
-          <div className="chips wrap">{GOALS.map(([k, l]) => <Chip key={k} active={goal === k} onClick={() => saveSettings({ weightGoal: k })}>{l}</Chip>)}</div>
-          <span className="note">Kolory w Postępach → Ciało: {GOALS.find((g) => g[0] === goal)![2]}. Talia, biodra i BF: spadek zawsze na zielono.</span>
-        </div>
+        <p className="note">Cel wagi i cele siłowe ustawiasz w cyklu (Treningi → karta cyklu → Edytuj).</p>
         <div className="field">
           <span className="label">Dźwięk stopera</span>
           <div className="row gap"><button className="btn sm" onClick={() => beep()}>Odtwórz sygnał</button></div>
