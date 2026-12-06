@@ -153,7 +153,7 @@ export default function Export({ data }: { data: AllData }) {
 
   return (
     <div className="page">
-      <TopBar title="Eksport i AI" backTo="progress" />
+      <TopBar title="Eksport i AI" backTo="more" />
       <section className="card pad col gap">
         <span className="strong">Podsumowanie dla AI</span>
         <span className="muted small">Gotowy tekst do wklejenia w czat z AI: plany, progres siłowy (całość i aktywny cykl), rekordy i pomiary.</span>

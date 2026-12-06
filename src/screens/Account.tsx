@@ -1,5 +1,5 @@
 import SyncCard from '../components/SyncCard';
-import { Chip } from '../components/ui';
+import { Chip, TopBar } from '../components/ui';
 import { saveSettings, type AllData } from '../data';
 import { fmtSec } from '../logic';
 import { beep } from '../timer';
@@ -12,7 +12,7 @@ export default function Account({ data }: { data: AllData }) {
   const rest = s.restSec ?? 90;
   return (
     <div className="page">
-      <header className="page-head"><h1 className="h-title">{syncConfigured ? 'Konto i ustawienia' : 'Ustawienia'}</h1></header>
+      <TopBar title={syncConfigured ? 'Konto i ustawienia' : 'Ustawienia'} backTo="more" />
       <SyncCard />
       <section className="card pad col gap">
         <span className="strong">Ustawienia</span>
@@ -21,7 +21,7 @@ export default function Account({ data }: { data: AllData }) {
           <div className="chips wrap">{[60, 90, 120, 180].map((v) => <Chip key={v} active={rest === v} onClick={() => saveSettings({ restSec: v })}>{fmtSec(v)}</Chip>)}</div>
           <span className="note">Przerwę każdego ćwiczenia zmienisz w planie treningu.</span>
         </div>
-        <p className="note">Cel wagi i cele siłowe ustawiasz w cyklu (Treningi → karta cyklu → Edytuj).</p>
+        <p className="note">Cel wagi i cele siłowe ustawiasz w cyklu (Plan → Edytuj przy cyklu).</p>
         <div className="field">
           <span className="label">Dźwięk stopera</span>
           <div className="row gap"><button className="btn sm" onClick={() => beep()}>Odtwórz sygnał</button></div>

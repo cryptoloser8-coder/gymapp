@@ -3,7 +3,7 @@ import { deleteExercise, mergeExercise } from '../actions';
 import type { AllData } from '../data';
 import { db, MUSCLES, type Exercise } from '../db';
 import { abbr, exMeta, fmtAmt, fmtW, isBw, musclesOf, rankPlanItems, sessionsFor, target } from '../logic';
-import { nav } from '../router';
+import { back, nav } from '../router';
 import { Chip, Icon, ICONS, TopBar } from '../components/ui';
 
 /** Lista ćwiczeń z wyszukiwarką i filtrem; używana w zakładce i przy dodawaniu do planu. */
@@ -171,5 +171,5 @@ function RemoveExercise({ data, exercise }: { data: AllData; exercise: Exercise 
 }
 
 export default function Library({ data }: { data: AllData }) {
-  return <ExerciseList data={data} title="Ćwiczenia" />;
+  return <ExerciseList data={data} title="Biblioteka ćwiczeń" onBack={() => back('plan')} />;
 }

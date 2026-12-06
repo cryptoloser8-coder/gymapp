@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { deletePlan, savePlan, type DraftItem } from '../actions';
 import type { AllData } from '../data';
 import type { Exercise, Freq, ProgMode, SetUnit } from '../db';
-import { exMeta, fmtAmt, fmtSec, fmtStep, FREQ_OPTIONS, modeOptions, STEPS, fmtD, fmtW, isBw, num, parseNum, ruleTxt, sessionsFor, target, todayStr, type Target } from '../logic';
+import { exMeta, fmtAmt, fmtSec, fmtStep, ruleShort, FREQ_OPTIONS, modeOptions, STEPS, fmtD, fmtW, isBw, num, parseNum, ruleTxt, sessionsFor, target, todayStr, type Target } from '../logic';
 import { back, nav } from '../router';
 import { defaultRest } from '../timer';
-import { Chip, Icon, ICONS, NumChoice, Stepper, TopBar } from '../components/ui';
+import { Chip, Icon, ICONS, Menu, NumChoice, Stepper, TopBar } from '../components/ui';
 import { ExerciseList } from './Library';
 
 type Mode = { m: 'list' } | { m: 'pick' } | { m: 'item'; idx: number | null; draft: ItemForm };
@@ -19,8 +19,30 @@ export default function Editor({ data, planId, cycleId: cycleIn }: { data: AllDa
   const [items, setItems] = useState<DraftItem[]>(() => data.planItems.filter((i) => i.planId === planId).map((i) => ({ ...i })));
   const [mode, setMode] = useState<Mode>({ m: 'list' });
   const [busy, setBusy] = useState(false);
+  const rows = useRef<(HTMLDivElement | null)[]>([]);
+  const drag = useRef<number | null>(null);
+  const [dragging, setDragging] = useState<number | null>(null);
 
   useEffect(() => { window.scrollTo(0, 0); }, [mode.m]);
+  // przeciąganie za uchwyt: wiersz zamienia się miejscem z tym, nad którym jest palec.
+  // Nasłuch na oknie, bo przenoszony wiersz zmienia miejsce w drzewie i gubi przechwycony wskaźnik.
+  const isDragging = dragging != null;
+  useEffect(() => {
+    if (!isDragging) return;
+    const onMove = (e: PointerEvent) => {
+      const from = drag.current;
+      if (from == null) return;
+      const to = rows.current.findIndex((el) => { if (!el) return false; const r = el.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; });
+      if (to < 0 || to === from) return;
+      setItems((cur) => { const n = cur.slice(); const [x] = n.splice(from, 1); n.splice(to, 0, x); return n; });
+      drag.current = to; setDragging(to);
+    };
+    const end = () => { drag.current = null; setDragging(null); };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+  }, [isDragging]);
 
   if ((planId != null && !plan) || cycleId == null) return <div className="page"><TopBar title="Nie znaleziono treningu" backTo="" /></div>;
 
@@ -51,51 +73,60 @@ export default function Editor({ data, planId, cycleId: cycleIn }: { data: AllDa
     const j = i + d; if (j < 0 || j >= items.length) return;
     const n = items.slice(); [n[i], n[j]] = [n[j], n[i]]; setItems(n);
   };
+  const startDrag = (i: number) => { drag.current = i; setDragging(i); };
   const save = async () => {
     setBusy(true);
     const id = await savePlan(planId, cycleId, name.trim() || 'Trening', items);
     setBusy(false);
-    if (planId == null) nav(''); else back('');
+    if (planId == null) nav('plan'); else back('plan');
     return id;
   };
 
   return (
     <div className="page">
-      <TopBar title={planId == null ? 'Nowy trening' : 'Edytuj trening'} sub={cycle ? 'Cykl: ' + cycle.name : undefined} backTo="" right={planId != null ? (
-        <button className="icon-btn" aria-label="Usuń trening" onClick={async () => { if (confirmDelete()) { await deletePlan(planId); nav(''); } }}><Icon d={ICONS.trash} /></button>
+      <TopBar title={planId == null ? 'Nowy trening' : 'Edytuj trening'} sub={cycle ? 'Cykl: ' + cycle.name : undefined} backTo="plan" right={planId != null ? (
+        <button className="icon-btn" aria-label="Usuń trening" onClick={async () => { if (confirmDelete()) { await deletePlan(planId); nav('plan'); } }}><Icon d={ICONS.trash} /></button>
       ) : undefined} />
       <label className="field">
         <span className="label">Nazwa treningu</span>
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <div className="section-head"><h2 className="h-sec">Ćwiczenia w planie</h2><span className="muted small">{items.length}</span></div>
-      <div className="list card">
+      <div className="list card open">
         {items.map((c, i) => {
           const e = data.exMap.get(c.exerciseId);
+          const bw = isBw(e) || c.unit === 'time';
+          const edit = () => setMode({ m: 'item', idx: i, draft: { exerciseId: c.exerciseId, sets: c.sets, reps: c.reps, weight: num(c.baseWeight), step: c.step, freq: c.freq, restSec: c.restSec, mode: c.mode ?? 'weight', repStep: c.repStep ?? 1, repsMax: c.repsMax ?? c.reps + 2, note: c.note ?? '', unit: c.unit ?? 'reps' } });
           return (
-            <div className="list-row" key={i}>
-              <span className="num-badge">{i + 1}</span>
-              <button className="col grow plain" onClick={() => setMode({ m: 'item', idx: i, draft: { exerciseId: c.exerciseId, sets: c.sets, reps: c.reps, weight: num(c.baseWeight), step: c.step, freq: c.freq, restSec: c.restSec, mode: c.mode ?? 'weight', repStep: c.repStep ?? 1, repsMax: c.repsMax ?? c.reps + 2, note: c.note ?? '', unit: c.unit ?? 'reps' } })}>
+            <div className={'list-row ed-row' + (dragging === i ? ' dragging' : '')} key={c.id ?? 'n' + c.exerciseId} ref={(el) => { rows.current[i] = el; }}>
+              <button className="grip" aria-label={'Przeciągnij, aby przenieść: ' + e?.name}
+                onPointerDown={(ev) => { ev.preventDefault(); startDrag(i); }}><Icon d={ICONS.grip} w={3} size={20} /></button>
+              <button className="col grow plain ed-main" onClick={edit}>
                 <span className="strong">{e?.name}</span>
-                <span className="muted small">{c.sets} × {fmtAmt(c.reps, c.unit)} · start {fmtW(c.baseWeight, isBw(e))} · przerwa {c.restSec} s</span>
-                <span className="accent small">Progresja: {ruleTxt(c)}</span>
+                <span className="tags">
+                  <span className="tag">{c.sets} × {fmtAmt(c.reps, c.unit)}</span>
+                  {(c.baseWeight > 0 || !bw) && <span className="tag">start {fmtW(c.baseWeight, bw)}</span>}
+                  <span className="tag accent">{ruleShort(c)}</span>
+                  <span className="tag muted">{fmtSec(c.restSec)}</span>
+                </span>
                 {c.note && <span className="muted small">Notatka: {c.note}</span>}
               </button>
-              <div className="reorder">
-                <button className="icon-btn sm" aria-label="W górę" onClick={() => move(i, -1)}><Icon d={ICONS.up} size={16} /></button>
-                <button className="icon-btn sm" aria-label="W dół" onClick={() => move(i, 1)}><Icon d={ICONS.down} size={16} /></button>
-              </div>
-              <button className="icon-btn sm" aria-label={'Usuń ' + e?.name} onClick={() => setItems(items.filter((_, j) => j !== i))}><Icon d={ICONS.trash} size={16} /></button>
+              <Menu label={'Więcej: ' + e?.name} vertical small items={[
+                { label: 'Edytuj ustawienia', onClick: edit },
+                { label: 'Przenieś wyżej', onClick: () => move(i, -1), disabled: i === 0 },
+                { label: 'Przenieś niżej', onClick: () => move(i, 1), disabled: i === items.length - 1 },
+                { label: 'Usuń z treningu', danger: true, onClick: () => setItems(items.filter((_, k) => k !== i)) }
+              ]} />
             </div>
           );
         })}
         {!items.length && <div className="empty">Plan jest pusty. Dodaj ćwiczenia z biblioteki.</div>}
       </div>
-      <p className="note">Dotknij ćwiczenia, aby zmienić serie, ciężar startowy, progresję lub przerwę w tym planie.</p>
+      <p className="note">Dotknij ćwiczenia, aby zmienić serie, ciężar startowy, progresję lub przerwę. Kolejność zmienisz, przeciągając za uchwyt po lewej.</p>
       <button className="btn dashed block" onClick={() => setMode({ m: 'pick' })}>+ Dodaj ćwiczenie z biblioteki</button>
 
 
-      <div className="sticky-foot"><button className="btn primary block" disabled={busy} onClick={save}>Zapisz szablon</button></div>
+      <div className="sticky-foot"><button className="btn primary block" disabled={busy} onClick={save}>Zapisz trening</button></div>
     </div>
   );
 }

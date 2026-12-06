@@ -18,7 +18,7 @@ export default function Cycles({ data, creating, editId }: { data: AllData; crea
   if (editing) return <EditCycle data={data} cycle={editing} />;
   return (
     <div className="page">
-      <TopBar title="Cykle treningowe" backTo="" right={<button className="btn primary sm" onClick={() => nav('cycles/new')}>+ Nowy cykl</button>} />
+      <TopBar title="Cykle treningowe" backTo="plan" right={<button className="btn primary sm" onClick={() => nav('cycles/new')}>+ Nowy cykl</button>} />
       <p className="note">Cykl to blok treningowy, np. 3–4 treningi w tygodniu przez kilka tygodni. W cyklu są treningi (A, B, C…), a w nich ćwiczenia z progresją. Każdy cykl ma swój osobny postęp.</p>
       <div className="list card">
         {cycles.map((c) => {

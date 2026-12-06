@@ -1,19 +1,22 @@
 import { startWorkout } from '../actions';
 import { selectCycle, useSelectedCycle, type AllData } from '../data';
 import { loadSamplePlans } from '../db';
-import { duration, fmtD, fmtDay, fmtLong, pluralEx, pluralSets, todayStr } from '../logic';
+import { dayOf, duration, fmtAmt, fmtD, fmtDay, fmtLong, fmtW, isBw, num, pluralEx, pluralSets, sessionsFor, target, todayStr, toDate, weekDays, weekOfCycle } from '../logic';
 import { nav } from '../router';
 import { useState } from 'react';
 import { syncConfigured, useSync } from '../sync';
-import { Empty, Icon, ICONS } from '../components/ui';
+import { Empty, Icon, ICONS, Menu } from '../components/ui';
 import { GoalsView } from '../components/CycleGoals';
 
-/** Ekran główny: wybrany cykl → jego treningi → start. */
-export default function Home({ data }: { data: AllData }) {
+const DAY_SHORT = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'];
+
+/** Ekran „Dziś”: tydzień w cyklu, następny trening z dzisiejszymi ciężarami, cel i ostatnie treningi. */
+export default function Home({ data, wide }: { data: AllData; wide?: boolean }) {
   const { plans, planItems, workouts, sets, exMap } = data;
   const cycle = useSelectedCycle(data);
   const sync = useSync();
   const [hideLogin, setHideLogin] = useState(() => localStorage.getItem('hide-login') === '1');
+  const [allRecent, setAllRecent] = useState(false);
   const loginBanner = syncConfigured && !sync.session && !hideLogin && (
     <div className="card pad login-banner">
       <span className="col grow">
@@ -27,11 +30,17 @@ export default function Home({ data }: { data: AllData }) {
     </div>
   );
   const live = workouts.find((w) => !w.endedAt);
+  const head = (right?: React.ReactNode) => (
+    <header className="page-head">
+      <div><span className="muted small">{fmtLong()}</span><h1 className="h-title">Dziś</h1></div>
+      {right}
+    </header>
+  );
 
   if (!cycle) {
     return (
       <div className="page">
-        <header className="page-head"><div><span className="muted small">{fmtLong()}</span><h1 className="h-title">Treningi</h1></div></header>
+        {head()}
         {loginBanner}
         <Empty>
           Zacznij od cyklu treningowego, np. 3–4 treningi w tygodniu. W cyklu dodasz treningi (A, B, C…), a w nich ćwiczenia z progresją.
@@ -47,108 +56,146 @@ export default function Home({ data }: { data: AllData }) {
   const cPlans = plans.filter((p) => p.cycleId === cycle.id && !p.archived);
   const cDone = workouts.filter((w) => w.endedAt && w.cycleId === cycle.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const itemsOf = (id: number) => planItems.filter((i) => i.planId === id);
-  const lastByPlan = new Map<number, string>();
-  cDone.forEach((w) => { if (!lastByPlan.has(w.planId)) lastByPlan.set(w.planId, w.startedAt); });
   // następny trening: w kolejności A → B → C po ostatnio zrobionym
   const withItems = cPlans.filter((p) => itemsOf(p.id).length);
   const lastIdx = cDone.length ? withItems.findIndex((p) => p.id === cDone[0].planId) : -1;
   const next = withItems.length ? withItems[(lastIdx + 1) % withItems.length] : undefined;
   const liveSets = live ? sets.filter((s) => s.workoutId === live.id) : [];
-  // treningi w tym tygodniu (od poniedziałku)
-  const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
-  const thisWeek = cDone.filter((w) => new Date(w.startedAt) >= mon).length;
-  const ended = cycle.endDate && cycle.endDate < todayStr();
+  const ended = !!cycle.endDate && cycle.endDate < todayStr();
+
+  // tydzień: dni z zakończonym treningiem w tym cyklu
+  const days = weekDays();
+  const today = todayStr();
+  const doneDays = new Set(cDone.map((w) => dayOf(w.startedAt)));
+  const thisWeek = cDone.filter((w) => dayOf(w.startedAt) >= days[0] && dayOf(w.startedAt) <= days[6]).length;
+
+  // następny trening: dzisiejsze cele i zmiana względem ostatniego razu
+  const nextItems = next ? itemsOf(next.id).map((pi) => {
+    const e = exMap.get(pi.exerciseId);
+    const ss = sessionsFor(pi.id, sets, data.wMap);
+    const t = target(pi, ss);
+    const last = ss[ss.length - 1];
+    const bw = isBw(e) || pi.unit === 'time';
+    const dw = last ? t.weight - last.weight : 0;
+    const dr = last ? t.reps - (last.targetReps || last.reps) : 0;
+    const diff = !last ? '' : dw > 0 ? '+' + num(dw) : dr > 0 ? '+' + dr + (pi.unit === 'time' ? ' s' : ' powt.') : '';
+    const val = pi.unit === 'time' ? (t.weight ? '+' + num(t.weight) + ' kg' : '') : bw && !t.weight ? 'masa ciała' : fmtW(t.weight, bw);
+    return { id: pi.id, name: e?.name ?? 'Ćwiczenie', val, amt: pi.sets + ' × ' + fmtAmt(t.reps, pi.unit), diff };
+  }) : [];
+  const nextSets = next ? itemsOf(next.id).reduce((a, b) => a + b.sets, 0) : 0;
+  const nextPast = next ? cDone.filter((w) => w.planId === next.id) : [];
+  const avgMin = nextPast.length ? Math.round(nextPast.slice(0, 5).reduce((a, w) => a + duration(w.startedAt, w.endedAt), 0) / Math.min(5, nextPast.length) / 5) * 5 : 0;
+  const shownItems = wide ? nextItems : nextItems.slice(0, 3);
+  const others = withItems.filter((p) => p.id !== next?.id);
+  const hasGoals = !!cycle.goals && !!(cycle.goals.weight || cycle.goals.lifts?.length || cycle.goals.body?.length);
+  const recent = cDone.slice(0, allRecent ? 30 : 3);
 
   return (
-    <div className="page">
-      <header className="page-head">
-        <div>
-          <span className="muted small">{fmtLong()}</span>
-          <h1 className="h-title">Treningi</h1>
-        </div>
-        <button className="btn ghost sm" onClick={() => nav('measure')}>+ Pomiar ciała</button>
-      </header>
+    <div className={'page' + (wide ? ' page-wide today' : '')}>
+      {head(
+        <Menu label="Dodaj" btnClass="icon-btn" items={[
+          { label: 'Pomiar ciała', onClick: () => nav('measure') },
+          { label: 'Trening z przeszłości', onClick: () => nav('past/' + cycle.id) },
+          { label: 'Nowy trening w cyklu', onClick: () => nav('editor/new/' + cycle.id) },
+          { label: 'Nowy cykl', onClick: () => nav('cycles/new') }
+        ]}><Icon d={ICONS.plus} /></Menu>
+      )}
       {loginBanner}
 
-      <button className="card cycle-card" onClick={() => nav('cycles')}>
-        <span className="col grow">
-          <span className="kicker accent">{ended ? 'CYKL ZAKOŃCZONY' : 'CYKL'}</span>
-          <span className="h-sub">{cycle.name}</span>
-          <span className="muted small">od {fmtD(cycle.startDate, true)}{cycle.endDate ? ' do ' + fmtD(cycle.endDate, true) : ''} · {cPlans.length} {cPlans.length === 1 ? 'trening' : 'treningi'} w cyklu{cycle.perWeek ? ' · w tym tygodniu ' + thisWeek + '/' + cycle.perWeek : ''}</span>
-          {cycle.note && <span className="small cycle-note clamp2">{cycle.note}</span>}
-          <GoalsView data={data} cycle={cycle} compact links={false} />
-        </span>
-        <span className="muted small row">Zmień <Icon d={ICONS.chevron} size={16} /></span>
-      </button>
+      <div className="today-grid">
+        <div className="today-main">
+          {live && (
+            <button className="card live-banner" onClick={() => nav('live/' + live.id)}>
+              <span className="col grow">
+                <span className="kicker">TRENING W TOKU</span>
+                <span className="strong">{live.name} · {liveSets.filter((s) => s.done).length}/{liveSets.length} serii · {duration(live.startedAt)} min</span>
+              </span>
+              <span className="btn primary sm">Wróć</span>
+            </button>
+          )}
 
-      {live && (
-        <button className="card live-banner" onClick={() => nav('live/' + live.id)}>
-          <span className="col">
-            <span className="kicker">TRENING W TOKU</span>
-            <span className="strong">{live.name} · {liveSets.filter((s) => s.done).length}/{liveSets.length} serii · {duration(live.startedAt)} min</span>
-          </span>
-          <span className="btn sm">Wróć</span>
-        </button>
-      )}
-
-      {!live && next && (
-        <section className="card hero">
-          <span className="kicker">NASTĘPNY W CYKLU</span>
-          <h2 className="h-hero">{next.name}</h2>
-          <span className="muted">{pluralEx(itemsOf(next.id).length)} · {pluralSets(itemsOf(next.id).reduce((a, b) => a + b.sets, 0))}</span>
-          <button className="btn primary block" onClick={() => startWorkout(next.id)}>Rozpocznij trening</button>
-        </section>
-      )}
-
-      <section className="section">
-        <div className="section-head">
-          <h2 className="h-sec">Treningi w cyklu</h2>
-          <button className="link" onClick={() => nav('editor/new/' + cycle.id)}>+ Dodaj trening</button>
-        </div>
-        {!cPlans.length && (
-          <Empty>
-            Ten cykl nie ma jeszcze treningów. Dodaj pierwszy (np. Trening A) i ćwiczenia do niego.
-            <button className="btn primary" onClick={() => nav('editor/new/' + cycle.id)}>Dodaj trening</button>
-          </Empty>
-        )}
-        <div className="grid-cards">
-          {cPlans.map((p) => {
-            const it = itemsOf(p.id);
-            const last = lastByPlan.get(p.id);
-            return (
-              <div className={'card tpl' + (p.id === next?.id && !live ? ' next' : '')} key={p.id}>
-                <button className="tpl-main" onClick={() => nav('editor/' + p.id)}>
-                  <span className="strong">{p.name}</span>
-                  <span className="muted small">{pluralEx(it.length)} · {pluralSets(it.reduce((a, b) => a + b.sets, 0))}{last ? ' · ostatnio ' + fmtD(last) : ''}</span>
-                  <span className="muted small clamp">{it.map((x) => exMap.get(x.exerciseId)?.name).join(', ') || 'Dotknij, aby dodać ćwiczenia'}</span>
-                </button>
-                <button className="btn sm" onClick={() => startWorkout(p.id)} disabled={!it.length}>Start</button>
+          {!live && next && (
+            <section className="card hero next-card">
+              <span className="kicker">NASTĘPNY TRENING</span>
+              <div className="row between baseline gap wrap">
+                <h2 className="h-hero">{next.name}</h2>
+                <span className="muted small">{[avgMin ? 'ok. ' + avgMin + ' min' : '', nextPast[0] ? 'ostatnio ' + fmtD(nextPast[0].startedAt) : 'pierwszy raz'].filter(Boolean).join(' · ')}</span>
               </div>
-            );
-          })}
-        </div>
-        {cPlans.length > 0 && <button className="link small past-link" onClick={() => nav('past/' + cycle.id)}>+ Dopisz trening z przeszłości</button>}
-      </section>
+              <div className="next-list">
+                {shownItems.map((x) => (
+                  <div className="next-row" key={x.id}>
+                    <span className="grow clamp">{x.name}</span>
+                    <span className="nowrap">{x.val && <b>{x.val} </b>}<span className="muted">{x.amt}</span>{x.diff && <span className="accent small strong"> {x.diff}</span>}</span>
+                  </div>
+                ))}
+              </div>
+              <span className="muted small">{nextItems.length > shownItems.length ? 'i ' + pluralEx(nextItems.length - shownItems.length).replace('ćwiczenie', 'kolejne ćwiczenie').replace('ćwiczenia', 'kolejne ćwiczenia').replace('ćwiczeń', 'kolejnych ćwiczeń') + ' · ' : ''}razem {pluralSets(nextSets)}</span>
+              <button className="btn primary block" onClick={() => startWorkout(next.id)}>Rozpocznij trening</button>
+              {others.length > 0 && (
+                <div className="row gap-s wrap other-row">
+                  <span className="muted small">Inny dziś:</span>
+                  {others.map((p) => <button key={p.id} className="chip" onClick={() => startWorkout(p.id)}>{p.name}</button>)}
+                </div>
+              )}
+            </section>
+          )}
 
-      {cDone.length > 0 && (
-        <section className="section">
-          <div className="section-head">
-            <h2 className="h-sec">Ostatnie treningi w cyklu</h2>
-            <button className="link" onClick={() => nav('progress/cycle/' + cycle.id)}>Postęp cyklu</button>
-          </div>
-          <div className="list card">
-            {cDone.slice(0, 8).map((w) => (
-              <button className="list-row" key={w.id} onClick={() => nav('workout/' + w.id)}>
-                <span className="col">
-                  <span className="strong">{w.name}</span>
-                  <span className="muted small">{fmtDay(w.startedAt)} · {duration(w.startedAt, w.endedAt)} min</span>
+          {!live && !next && (
+            <Empty>
+              {cPlans.length ? 'Treningi w tym cyklu nie mają jeszcze ćwiczeń. Dodaj je w zakładce Plan.' : 'Ten cykl nie ma jeszcze treningów. Dodaj pierwszy (np. Trening A) i ćwiczenia do niego.'}
+              <button className="btn primary" onClick={() => nav(cPlans.length ? 'plan' : 'editor/new/' + cycle.id)}>{cPlans.length ? 'Otwórz plan' : 'Dodaj trening'}</button>
+            </Empty>
+          )}
+        </div>
+
+        <div className="today-side">
+          <button className="card week-card" onClick={() => nav('plan')}>
+            <span className="row between gap-s">
+              <span className="col">
+                <span className="strong">{cycle.name}</span>
+                <span className="muted small">{ended ? 'Cykl zakończony ' + fmtD(cycle.endDate!, true) : 'Tydzień ' + weekOfCycle(cycle) + (cycle.perWeek ? ' · ' + thisWeek + ' z ' + cycle.perWeek + ' treningów w tym tygodniu' : ' · w tym tygodniu ' + thisWeek)}</span>
+              </span>
+              <span className="muted"><Icon d={ICONS.chevron} size={18} /></span>
+            </span>
+            <span className="week" aria-label={'Treningi w tym tygodniu: ' + thisWeek}>
+              {days.map((d, i) => (
+                <span className="week-day" key={d}>
+                  <span className="tiny strong">{DAY_SHORT[i]}</span>
+                  <span className={'week-dot' + (doneDays.has(d) ? ' done' : '') + (d === today ? ' today' : '')}>{doneDays.has(d) ? <Icon d={ICONS.check} size={16} w={3} /> : toDate(d).getDate()}</span>
                 </span>
-                <span className="muted small">{pluralSets(sets.filter((s) => s.workoutId === w.id && s.done).length)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+              ))}
+            </span>
+          </button>
+
+          {hasGoals && (
+            <div className="card pad col gap-s">
+              <span className="strong">Cel cyklu</span>
+              <GoalsView data={data} cycle={cycle} compact />
+            </div>
+          )}
+
+          {cDone.length > 0 && (
+            <section className="section">
+              <div className="section-head">
+                <h2 className="h-sec">Ostatnie treningi</h2>
+                {cDone.length > 3 && <button className="link" onClick={() => setAllRecent(!allRecent)}>{allRecent ? 'Pokaż mniej' : 'Cała historia'}</button>}
+              </div>
+              <div className="list card">
+                {recent.map((w) => (
+                  <button className="list-row" key={w.id} onClick={() => nav('workout/' + w.id)}>
+                    <span className="col grow">
+                      <span className="strong">{w.name}</span>
+                      <span className="muted small">{fmtDay(w.startedAt)}</span>
+                    </span>
+                    <span className="muted small nowrap">{duration(w.startedAt, w.endedAt)} min · {pluralSets(sets.filter((s) => s.workoutId === w.id && s.done).length)}</span>
+                  </button>
+                ))}
+              </div>
+              <button className="link small past-link" onClick={() => nav('progress/cycle/' + cycle.id)}>Postęp cyklu</button>
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

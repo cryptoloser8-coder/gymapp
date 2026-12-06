@@ -1,21 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { discardWorkout, finishWorkout } from '../actions';
+import { addExerciseToWorkout, discardWorkout, finishWorkout } from '../actions';
 import type { AllData } from '../data';
 import { db, type ExerciseResult, type Workout, type WorkoutSet } from '../db';
-import { clock, effortsFor, FEEL_OPTIONS, fmtAmt, newRecordsIn, fmtW, isBw, num, parseNum, resultTxt, ruleTxt } from '../logic';
-import { Chip } from '../components/ui';
+import { clock, effortsFor, exerciseSessions, FEEL_OPTIONS, fmtAmt, fmtD, newRecordsIn, fmtW, isBw, num, parseNum, pluralSets, resultTxt, ruleTxt } from '../logic';
 import { nav } from '../router';
 import { beep, defaultRest, useRestTimer } from '../timer';
-import { Icon, ICONS, TopBar } from '../components/ui';
+import { Chip, Icon, ICONS, Menu, TopBar } from '../components/ui';
 import { ExerciseDetailBody } from './Detail';
+import { ExerciseList } from './Library';
+
+/** Opis serii na przycisku: „60 × 8”, „MC × 10”, „+10 × 8”, „45 s”. */
+function setTxt(s: WorkoutSet, bw: boolean) {
+  const timed = s.unit === 'time';
+  if (timed && !s.weight) return fmtAmt(s.reps, s.unit);
+  return (bw || timed ? (s.weight ? '+' + num(s.weight) : 'MC') : num(s.weight)) + ' × ' + fmtAmt(s.reps, s.unit);
+}
 
 export default function Live({ data, workoutId, wide }: { data: AllData; workoutId: number; wide: boolean }) {
   const w = data.wMap.get(workoutId);
   const timer = useRestTimer();
   const [now, setNow] = useState(Date.now());
-  const [sel, setSel] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [resOpen, setResOpen] = useState<number | null>(null);
+  const [picking, setPicking] = useState<{ replace?: number } | null>(null);
+  const [help, setHelp] = useState(false);
   // seria na czas w toku: id serii i moment startu (zapamiętane, gdyby odświeżyć stronę)
   const [run, setRun] = useState<{ id: number; start: number } | null>(() => { try { return JSON.parse(localStorage.getItem('set-run') || 'null'); } catch { return null; } });
   useEffect(() => { localStorage.setItem('set-run', JSON.stringify(run)); }, [run]);
@@ -29,18 +38,45 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
   const groups = new Map<number, WorkoutSet[]>();
   sets.sort((a, b) => a.idx - b.idx).forEach((s) => { if (!groups.has(s.planItemId)) groups.set(s.planItemId, []); groups.get(s.planItemId)!.push(s); });
   const order = data.planItems.filter((p) => p.planId === w.planId).map((p) => p.id);
-  const groupIds = [...groups.keys()].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+  // ćwiczenia z planu w jego kolejności, potem dodane w trakcie (w kolejności dodania)
+  const rank = (id: number) => order.indexOf(id) + 1 || 999;
+  const groupIds = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || Math.abs(a) - Math.abs(b));
   const doneCount = sets.filter((s) => s.done).length;
-  const selected = sel ?? groupIds[0];
+  const finished = (pid: number) => groups.get(pid)!.every((s) => s.done);
+  const firstOpen = groupIds.find((pid) => !finished(pid));
+  const current = open != null && groups.has(open) ? open : firstOpen ?? null;
+  const curIdx = current != null ? groupIds.indexOf(current) : -1;
 
+  if (picking) {
+    return <ExerciseList data={data} title={picking.replace != null ? 'Zamień na…' : 'Dodaj do treningu'} inPlan={new Set(sets.map((s) => s.exerciseId))} onBack={() => setPicking(null)}
+      onPick={async (e) => {
+        const g = await addExerciseToWorkout(w.id, e.id, picking.replace);
+        setPicking(null);
+        if (g != null) { setOpen(g); setEditing(g); }
+      }} />;
+  }
+
+  /** Co będzie po przerwie: następna seria tego ćwiczenia albo pierwsza seria kolejnego. */
+  const nextTxt = (s: WorkoutSet) => {
+    const same = sets.filter((x) => x.planItemId === s.planItemId && x.id !== s.id && !x.done)[0];
+    if (same) return 'Potem seria ' + (same.idx + 1) + ': ' + setTxt(same, isBw(data.exMap.get(same.exerciseId)));
+    const pid = groupIds.find((g) => g !== s.planItemId && !finished(g));
+    if (pid == null) return 'To była ostatnia seria';
+    const n = groups.get(pid)!.find((x) => !x.done)!;
+    const e = data.exMap.get(n.exerciseId);
+    return 'Potem: ' + (e?.name ?? 'ćwiczenie') + ' · ' + setTxt(n, isBw(e));
+  };
   const toggle = async (s: WorkoutSet, actual?: number) => {
     const done = !s.done;
     await db.sets.update(s.id, { done, doneAt: done ? new Date().toISOString() : null, ...(actual != null ? { reps: actual } : {}) });
     if (done) {
       const rest = sets.filter((x) => x.planItemId === s.planItemId && x.id !== s.id && !x.done);
-      if (!rest.length && !w.exResults?.[s.planItemId]) setResOpen(s.planItemId); // ostatnia seria: zapytaj, jak poszło
+      if (!rest.length) {
+        if (!w.exResults?.[s.planItemId]) setResOpen(s.planItemId); // ostatnia seria: zapytaj, jak poszło
+        setOpen(null); setEditing(null); // przejdź do następnego ćwiczenia
+      }
       const pi = data.planItems.find((p) => p.id === s.planItemId);
-      timer.start(pi?.restSec ?? defaultRest(), data.exMap.get(s.exerciseId)?.name.split(' ').slice(0, 2).join(' '));
+      timer.start(pi?.restSec ?? defaultRest(), data.exMap.get(s.exerciseId)?.name.split(' ').slice(0, 2).join(' '), nextTxt(s));
     }
   };
   const elapsed = (now - new Date(w.startedAt).getTime()) / 1000;
@@ -59,6 +95,28 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
     timer.stop();
     setRun({ id: s.id, start: Date.now() });
   };
+  const discard = () => { if (window.confirm('Odrzucić ten trening? Serie nie zostaną zapisane.')) { timer.stop(); discardWorkout(w.id); } };
+  const finish = () => {
+    const left = sets.length - doneCount;
+    if (!doneCount && !window.confirm('Żadna seria nie jest odhaczona. Zakończyć? Pusty trening nie zostanie zapisany.')) return;
+    if (doneCount && left && !window.confirm('Zostało ' + left + ' z ' + sets.length + ' serii nieodhaczonych. Zakończyć trening? Przy ćwiczeniach z niezrobionymi seriami progresja następnym razem poczeka.')) return;
+    timer.stop(); finishWorkout(w.id);
+  };
+
+  /** Ostatni zakończony trening tego ćwiczenia: data, serie i najcięższy ciężar. */
+  const lastOf = (exerciseId: number) => {
+    const ss = exerciseSessions(exerciseId, data.sets, data.wMap);
+    const last = ss[ss.length - 1];
+    if (!last) return undefined;
+    const e = data.exMap.get(exerciseId);
+    const done = data.sets.filter((s) => s.workoutId === last.workoutId && s.exerciseId === exerciseId && s.done).sort((a, b) => a.idx - b.idx);
+    const bw = isBw(e);
+    const same = done.every((s) => s.weight === done[0].weight);
+    const txt = last.timed ? (done[0].weight ? '+' + num(done[0].weight) + ' kg · ' : '') + done.map((s) => fmtAmt(s.reps, 'time')).join(', ')
+      : same ? (bw && !done[0].weight ? 'masa ciała' : fmtW(done[0].weight, bw)) + ' × ' + done.map((s) => s.reps).join(', ')
+      : done.map((s) => num(s.weight) + '×' + s.reps).join(', ');
+    return { date: last.date, weight: last.weight, txt };
+  };
 
   const list = (
     <div className="col gap-s">
@@ -67,27 +125,48 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
         const pi = data.planItems.find((p) => p.id === pid);
         const e = data.exMap.get(arr[0].exerciseId);
         const bw = isBw(e);
-        const isSel = wide && pid === selected;
-        const isPR = arr.some((x) => x.done) && newRecordsIn(w.id, arr[0].exerciseId, effortsFor(arr[0].exerciseId, data.sets, data.wMap, data.prs, w.id));
+        const doneN = arr.filter((x) => x.done).length;
+        const res = w.exResults?.[pid];
+        const expanded = pid === current || resOpen === pid;
+        const nextSet = arr.find((s) => !s.done);
+        if (!expanded) {
+          const all = doneN === arr.length;
+          return (
+            <button key={pid} className={'card ex-mini' + (all ? ' done' : '')} onClick={() => { setOpen(pid); setEditing(null); }} aria-label={(e?.name ?? 'Ćwiczenie') + ', rozwiń'}>
+              <span className={'ex-mini-badge' + (all ? ' on' : '')}>{all ? <Icon d={ICONS.check} size={16} w={3} /> : groupIds.indexOf(pid) + 1}</span>
+              <span className="col grow">
+                <span className="strong">{e?.name}</span>
+                <span className="muted small">{doneN ? doneN + '/' + arr.length + ' serii · ' : pluralSets(arr.length) + ' · '}{setTxt(nextSet ?? arr[arr.length - 1], bw)}{res ? ' · ' + resultTxt(res, false) : ''}</span>
+              </span>
+              <span className="muted"><Icon d={ICONS.down} size={18} /></span>
+            </button>
+          );
+        }
+        const isPR = doneN > 0 && newRecordsIn(w.id, arr[0].exerciseId, effortsFor(arr[0].exerciseId, data.sets, data.wMap, data.prs, w.id));
+        const last = lastOf(arr[0].exerciseId);
+        const curW = (nextSet ?? arr[0]).weight;
+        const dw = last && arr[0].unit !== 'time' ? curW - last.weight : 0;
         return (
-          <div key={pid} className={'card ex-card' + (isSel ? ' sel' : '')}>
+          <div key={pid} className={'card ex-card' + (pid === current ? ' sel' : '')}>
             <div className="ex-head">
-              <button className="col grow plain" onClick={() => (wide ? setSel(pid) : nav('exercise/' + arr[0].exerciseId + '/' + pid))}>
-                <span className="strong">{e?.name}{isPR && <span className="pr-badge">NOWY REKORD</span>}</span>
-                <span className="muted small">{pi ? ruleTxt(pi) : 'Usunięte z planu'}{!wide ? ' · Szczegóły ›' : ''}</span>
-              </button>
-              <button className="weight-btn" onClick={() => setEditing(editing === pid ? null : pid)} aria-label="Zmień ciężar i powtórzenia">
-                {fmtW(arr.find((s) => !s.done)?.weight ?? arr[0].weight, bw)} <Icon d={ICONS.edit} size={14} />
+              <div className="col grow">
+                <span className="strong big">{e?.name}{isPR && <span className="pr-badge">NOWY REKORD</span>}</span>
+                <span className="muted small">{last ? 'Ostatnio (' + fmtD(last.date) + '): ' + last.txt : 'Pierwszy raz: ustaw ciężar i serie poniżej'}</span>
+                <span className="muted small">{pi ? ruleTxt(pi) : 'Poza planem, tylko w tym treningu'}</span>
+              </div>
+              <button className="weight-btn col right" onClick={() => setEditing(editing === pid ? null : pid)} aria-label="Zmień ciężar i powtórzenia">
+                <span className="row gap-s">{fmtW(curW, bw || arr[0].unit === 'time')} <Icon d={ICONS.edit} size={14} /></span>
+                {dw !== 0 && <span className="weight-diff">{dw > 0 ? '+' : '−'}{num(Math.abs(dw))} od ostatniego</span>}
               </button>
             </div>
             {pi?.note && <div className="ex-note">Notatka: {pi.note}</div>}
             {editing === pid && <SetEditor sets={arr} bw={bw || arr[0].unit === 'time'} onClose={() => setEditing(null)} />}
             <div className="sets-row">
               {arr.map((s) => (
-                <button key={s.id} className={'set-btn' + (s.done ? ' on' : '') + (runSet?.id === s.id ? ' running' : '')} aria-pressed={s.done}
+                <button key={s.id} className={'set-btn' + (s.done ? ' on' : '') + (runSet?.id === s.id ? ' running' : '') + (s.id === nextSet?.id && !runSet ? ' next' : '')} aria-pressed={s.done}
                   aria-label={'Seria ' + (s.idx + 1) + (s.done ? ', zrobiona' : runSet?.id === s.id ? ', trwa, dotknij aby zakończyć' : s.unit === 'time' ? ', dotknij aby odliczać' : '')} onClick={() => tapSet(s)}>
-                  <span className="tiny">{runSet?.id === s.id ? 'Stop' : s.unit === 'time' && !s.done ? '▶ Seria ' + (s.idx + 1) : 'Seria ' + (s.idx + 1)}</span>
-                  <span className="strong">{runSet?.id === s.id ? clock(Math.max(0, s.targetReps - runSec)) : (s.unit === 'time' && (bw || !s.weight) && !s.weight ? '' : (bw || s.unit === 'time' ? (s.weight ? '+' + num(s.weight) : 'MC') : num(s.weight)) + ' × ') + fmtAmt(s.reps, s.unit)}</span>
+                  <span className="tiny">{runSet?.id === s.id ? 'Stop' : s.unit === 'time' && !s.done ? '▶ Seria ' + (s.idx + 1) : 'Seria ' + (s.idx + 1) + (s.done ? ' ✓' : '')}</span>
+                  <span className="strong">{runSet?.id === s.id ? clock(Math.max(0, s.targetReps - runSec)) : setTxt(s, bw)}</span>
                 </button>
               ))}
             </div>
@@ -98,26 +177,31 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
                 <button className="btn ghost sm" onClick={() => setRun(null)}>Anuluj</button>
               </div>
             )}
+            <div className="ex-actions">
+              <button className="btn sm" onClick={() => setEditing(editing === pid ? null : pid)}>Ciężar i serie</button>
+              {doneN < arr.length && <button className="btn sm" onClick={() => setPicking({ replace: pid })}>Zamień</button>}
+              {!wide && <button className="btn sm" onClick={() => nav('exercise/' + arr[0].exerciseId + (pi ? '/' + pid : ''))}>Szczegóły</button>}
+            </div>
             {resOpen === pid ? (
               <ResultPanel w={w} pid={pid} sets={arr} onClose={() => setResOpen(null)} />
-            ) : w.exResults?.[pid] ? (
+            ) : res ? (
               <button className="result-line" onClick={() => setResOpen(pid)}>
-                <span className={w.exResults[pid].full === false || w.exResults[pid].feel === 'fail' ? 'warn' : 'accent'}>✓</span>
-                <span className="grow">{resultTxt(w.exResults[pid]) || 'Podsumowane'}</span>
+                <span className={res.full === false || res.feel === 'fail' ? 'warn' : 'accent'}>✓</span>
+                <span className="grow">{resultTxt(res) || 'Podsumowane'}</span>
                 <span className="muted">Zmień</span>
               </button>
-            ) : arr.some((x) => x.done) ? (
-              <button className="link small ex-note-add" onClick={() => setResOpen(pid)}>{arr.every((x) => x.done) ? 'Podsumuj ćwiczenie: jak poszło?' : 'Zakończ ćwiczenie i podsumuj'}</button>
+            ) : doneN > 0 ? (
+              <button className="link small ex-note-add" onClick={() => setResOpen(pid)}>{doneN === arr.length ? 'Podsumuj ćwiczenie: jak poszło?' : 'Zakończ ćwiczenie i podsumuj'}</button>
             ) : null}
           </div>
         );
       })}
+      <button className="btn dashed block" onClick={() => setPicking({})}>+ Dodaj ćwiczenie do tego treningu</button>
       <div className="card pad col gap-s">
         <span className="strong">Notatka do treningu</span>
         <NoteField value={w.note ?? ''} placeholder="Jak poszło, samopoczucie, sen…" onSave={(v) => db.workouts.update(w.id, { note: v })} open />
       </div>
-      <p className="note">Dotknij serii, aby ją odhaczyć: stoper przerwy włączy się sam. Serie na czas (▶) odliczają czas: dotknij, aby zacząć, i jeszcze raz, aby skończyć wcześniej. Po ostatniej serii zapytam, jak poszło ćwiczenie. Ołówek przy ciężarze zmienia ciężar i powtórzenia.</p>
-      <button className="btn ghost danger" onClick={() => { if (window.confirm('Odrzucić ten trening? Serie nie zostaną zapisane.')) { timer.stop(); discardWorkout(w.id); } }}>Odrzuć trening</button>
+      {help && <p className="note">Dotknij serii, aby ją odhaczyć: stoper przerwy włączy się sam. Serie na czas (▶) odliczają czas: dotknij, aby zacząć, i jeszcze raz, aby skończyć wcześniej. Po ostatniej serii zapytam, jak poszło ćwiczenie. „Ciężar i serie” zmienia ciężar, powtórzenia i liczbę serii. „Zamień” podmienia ćwiczenie tylko w tym treningu, plan zostaje bez zmian.</p>}
     </div>
   );
 
@@ -126,34 +210,35 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
       <header className="live-head">
         <button className="icon-btn" aria-label="Wróć do listy" onClick={() => nav('')}><Icon d={ICONS.back} /></button>
         <div className="col grow">
-          <span className="kicker accent">W TOKU</span>
-          <h1 className="h-sub">{w.name}</h1>
+          <span className="kicker accent">W TOKU · {clock(elapsed)}</span>
+          <h1 className="h-sub clamp">{w.name}</h1>
         </div>
-        <div className="col right">
-          <span className="clock">{clock(elapsed)}</span>
-          <span className="muted small">{doneCount}/{sets.length} serii</span>
-        </div>
-        <button className="icon-btn" aria-label="Pokaż stoper przerwy" onClick={() => (timer.state.visible ? null : timer.show())}><Icon d={ICONS.timer} /></button>
-        <button className="btn sm" onClick={() => {
-          const left = sets.length - doneCount;
-          if (!doneCount && !window.confirm('Żadna seria nie jest odhaczona. Zakończyć? Pusty trening nie zostanie zapisany.')) return;
-          if (doneCount && left && !window.confirm('Zostało ' + left + ' z ' + sets.length + ' serii nieodhaczonych. Zakończyć trening? Przy ćwiczeniach z niezrobionymi seriami progresja następnym razem poczeka.')) return;
-          timer.stop(); finishWorkout(w.id);
-        }}>Zakończ</button>
+        <Menu label="Więcej" items={[
+          { label: 'Dodaj ćwiczenie', onClick: () => setPicking({}) },
+          { label: timer.state.visible ? 'Ukryj stoper przerwy' : 'Pokaż stoper przerwy', onClick: () => (timer.state.visible ? timer.stop() : timer.show()) },
+          { label: help ? 'Ukryj pomoc' : 'Jak to działa?', onClick: () => setHelp(!help) },
+          { label: 'Odrzuć trening', danger: true, onClick: discard }
+        ]} />
+        <button className="btn sm" onClick={finish}>Zakończ</button>
       </header>
-      <div className="progress"><div style={{ width: (sets.length ? Math.round((doneCount / sets.length) * 100) : 0) + '%' }} /></div>
+      <div className="col gap-s">
+        <div className="progress-seg" aria-hidden="true">
+          {groupIds.map((pid) => { const arr = groups.get(pid)!; return <div key={pid}><i style={{ width: Math.round((arr.filter((s) => s.done).length / arr.length) * 100) + '%' }} /></div>; })}
+        </div>
+        <span className="muted small">{curIdx >= 0 ? 'Ćwiczenie ' + (curIdx + 1) + ' z ' + groupIds.length + ' · ' : ''}{doneCount} z {sets.length} serii</span>
+      </div>
       {wide ? (
         <div className="split">
           <div className="split-left">{list}</div>
           <aside className="split-right">
-            {selected != null && (() => {
-              const arr = groups.get(selected)!;
+            {current != null && (() => {
+              const arr = groups.get(current)!;
               const e = data.exMap.get(arr[0].exerciseId);
               return (
                 <>
                   <span className="kicker muted">SZCZEGÓŁY ĆWICZENIA</span>
                   <h2 className="h-sub">{e?.name}</h2>
-                  <ExerciseDetailBody data={data} exerciseId={arr[0].exerciseId} planItemId={data.planItems.some((p) => p.id === selected) ? selected : undefined} compact />
+                  <ExerciseDetailBody data={data} exerciseId={arr[0].exerciseId} planItemId={data.planItems.some((p) => p.id === current) ? current : undefined} compact />
                 </>
               );
             })()}
@@ -229,7 +314,9 @@ function ResultPanel({ w, pid, sets, onClose }: { w: Workout; pid: number; sets:
   const prev = w.exResults?.[pid];
   const auto = sets.every((s) => s.done && s.reps >= s.targetReps);
   const [feel, setFeel] = useState(prev?.feel);
-  const [full, setFull] = useState<boolean>(prev?.full ?? auto);
+  // dopóki sam nie wybierzesz, odpowiedź wynika z serii (lista serii odświeża się chwilę po odhaczeniu ostatniej)
+  const [fullSel, setFull] = useState<boolean | undefined>(prev?.full);
+  const full = fullSel ?? auto;
   const [note, setNote] = useState(prev?.note ?? '');
   const setReps = (s: WorkoutSet, reps: number) => db.sets.update(s.id, { reps: Math.max(0, reps) });
   const timed = sets[0]?.unit === 'time';

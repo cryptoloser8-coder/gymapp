@@ -39,7 +39,7 @@ export default function Import({ data }: { data: AllData }) {
 
   return (
     <div className="page">
-      <TopBar title="Import starych zapisków" backTo="export" />
+      <TopBar title="Import starych zapisków" backTo="more" />
       <p className="note">Wczytaj pliki CSV z pomiarami i z progresją ciężarów. Nic nie zapisze się, dopóki nie sprawdzisz podglądu i nie klikniesz „Zapisz”.</p>
       <button className="btn primary" onClick={() => fileRef.current?.click()}>Wybierz pliki CSV</button>
       <input ref={fileRef} type="file" accept=".csv,text/csv" multiple hidden data-testid="import-file"
