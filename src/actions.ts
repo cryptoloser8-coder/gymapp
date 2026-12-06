@@ -128,3 +128,39 @@ export async function deletePlan(id: number) {
     await db.plans.delete(id);
   });
 }
+
+/** Ile razy ćwiczenie jest użyte: w planach, seriach i ręcznych wynikach. */
+export async function exerciseUsage(id: number) {
+  const [items, sets, prs] = await Promise.all([
+    db.planItems.where('exerciseId').equals(id).count(), db.sets.where('exerciseId').equals(id).count(), db.prs.where('exerciseId').equals(id).count()
+  ]);
+  return { items, sets, prs };
+}
+
+/** Usuń nieużywane ćwiczenie z biblioteki. */
+export async function deleteExercise(id: number) {
+  const u = await exerciseUsage(id);
+  if (u.items + u.sets + u.prs) return false;
+  await db.exercises.delete(id);
+  return true;
+}
+
+/**
+ * Scal ćwiczenie z innym (np. duplikat po imporcie): plany, serie i rekordy przechodzą na docelowe ćwiczenie,
+ * a to ćwiczenie znika z biblioteki. Historia i progresja zostają.
+ */
+export async function mergeExercise(fromId: number, toId: number) {
+  if (fromId === toId) return;
+  await db.transaction('rw', db.exercises, db.planItems, db.sets, db.prs, async () => {
+    await db.planItems.where('exerciseId').equals(fromId).modify({ exerciseId: toId });
+    await db.sets.where('exerciseId').equals(fromId).modify({ exerciseId: toId });
+    await db.prs.where('exerciseId').equals(fromId).modify({ exerciseId: toId });
+    await db.exercises.delete(fromId);
+  });
+  // zapamiętane przypisania z importu wskazują teraz na docelowe ćwiczenie
+  try {
+    const m = JSON.parse(localStorage.getItem('import-map') || '{}') as Record<string, number>;
+    for (const k of Object.keys(m)) if (m[k] === fromId) m[k] = toId;
+    localStorage.setItem('import-map', JSON.stringify(m));
+  } catch { /* brak mapy */ }
+}

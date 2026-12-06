@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { activeCycle } from './logic';
-import { db, EQUIPMENT, type Cycle, type Exercise, type Measurement, type PR, type Plan, type PlanItem, type Workout, type WorkoutSet } from './db';
+import { db, EQUIPMENT, SETTINGS_ID, type Settings, type Cycle, type Exercise, type Measurement, type PR, type Plan, type PlanItem, type Workout, type WorkoutSet } from './db';
 
 export interface AllData {
   exercises: Exercise[];
@@ -12,6 +12,7 @@ export interface AllData {
   sets: WorkoutSet[];
   measurements: Measurement[];
   prs: PR[];
+  settings: Settings;
   exMap: Map<number, Exercise>;
   equipment: string[];
   wMap: Map<number, Workout>;
@@ -20,14 +21,18 @@ export interface AllData {
 /** Cała baza na żywo (aktualizuje się przy każdej zmianie). Dane osobiste są małe, więc wystarczy. */
 export function useData(): AllData | undefined {
   return useLiveQuery(async () => {
-    const [exercises, plans, planItems, cycles, workouts, sets, measurements, eq, prs] = await Promise.all([
+    const [exercises, plans, planItems, cycles, workouts, sets, measurements, eq, prs, st] = await Promise.all([
       db.exercises.toArray(), db.plans.toArray(), db.planItems.toArray(), db.cycles.toArray(),
-      db.workouts.toArray(), db.sets.toArray(), db.measurements.orderBy('date').toArray(), db.equipment.toArray(), db.prs.toArray()
+      db.workouts.toArray(), db.sets.toArray(), db.measurements.orderBy('date').toArray(), db.equipment.toArray(), db.prs.toArray(),
+      db.settings.get(SETTINGS_ID)
     ]);
+    const settings: Settings = { id: SETTINGS_ID, weightGoal: 'cut', ...(st ?? {}) };
+    // domyślna przerwa jest potrzebna też poza Reactem (nowe ćwiczenie, import)
+    if (settings.restSec) localStorage.setItem('rest-default', String(settings.restSec));
     const equipment = [...new Set([...EQUIPMENT, ...eq.map((x) => x.name), ...exercises.map((e) => e.equipment)])];
     planItems.sort((a, b) => a.order - b.order);
     return {
-      exercises, plans: plans.filter((p) => !p.archived).concat(plans.filter((p) => p.archived)), planItems, cycles, workouts, sets, measurements, prs,
+      exercises, plans: plans.filter((p) => !p.archived).concat(plans.filter((p) => p.archived)), planItems, cycles, workouts, sets, measurements, prs, settings,
       exMap: new Map(exercises.map((e) => [e.id, e])),
       equipment,
       wMap: new Map(workouts.map((w) => [w.id, w]))
@@ -37,6 +42,13 @@ export function useData(): AllData | undefined {
 
 const SEL_KEY = 'cycle-selected';
 const listeners = new Set<() => void>();
+/** Zapisz ustawienie (wiersz o stałym id, synchronizowany). */
+export async function saveSettings(p: Partial<Omit<Settings, 'id'>>) {
+  const cur = await db.settings.get(SETTINGS_ID);
+  if (cur) await db.settings.update(SETTINGS_ID, p);
+  else await db.settings.add({ id: SETTINGS_ID, ...p });
+}
+
 /** Wybierz cykl, w którym pracujesz (zapamiętywane w przeglądarce). */
 export function selectCycle(id: number) {
   localStorage.setItem(SEL_KEY, String(id));

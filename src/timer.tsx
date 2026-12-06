@@ -28,9 +28,10 @@ export function beep() {
     const ac = new AC();
     [0, 0.25, 0.5].forEach((t) => {
       const o = ac.createOscillator(); const g = ac.createGain();
-      o.frequency.value = 880; o.connect(g); g.connect(ac.destination);
+      // wyższy ton niż wcześniej (880 Hz), lepiej słychać na siłowni
+      o.type = 'triangle'; o.frequency.value = 1175; o.connect(g); g.connect(ac.destination);
       g.gain.setValueAtTime(0.0001, ac.currentTime + t);
-      g.gain.exponentialRampToValueAtTime(0.3, ac.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.45, ac.currentTime + t + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t + 0.18);
       o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.2);
     });

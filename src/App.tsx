@@ -16,6 +16,7 @@ import Measure from './screens/Measure';
 import Export from './screens/Export';
 import WorkoutView from './screens/Workout';
 import Import from './screens/Import';
+import WorkoutEdit, { PastWorkout } from './screens/WorkoutEdit';
 
 function useWide() {
   const q = '(min-width: 900px)';
@@ -51,8 +52,9 @@ export default function App() {
     case 'measure': screen = <Measure data={data} />; break;
     case 'export': screen = <Export data={data} />; break;
     case 'import': screen = <Import data={data} />; break;
-    case 'account': screen = <Account />; break;
-    case 'workout': screen = <WorkoutView data={data} workoutId={Number(r1)} />; break;
+    case 'account': screen = <Account data={data} />; break;
+    case 'workout': screen = r2 === 'edit' ? <WorkoutEdit key={r1} data={data} workoutId={Number(r1)} /> : <WorkoutView data={data} workoutId={Number(r1)} />; break;
+    case 'past': screen = <PastWorkout data={data} cycleId={Number(r1) || cycle?.id} />; break;
     default: screen = <Home data={data} />;
   }
   const tab = r0 === 'cycles' ? 'home' : r0 === 'library' || r0 === 'exercise' ? 'lib' : r0 === 'progress' || r0 === 'export' || r0 === 'import' || r0 === 'measure' || r0 === 'body' ? 'stats' : r0 === 'live' ? 'live' : r0 === 'account' ? 'account' : 'home';
@@ -61,7 +63,7 @@ export default function App() {
     ...(live ? [['live', 'W toku', ICONS.live, 'live/' + live.id] as [string, string, string, string]] : []),
     ['lib', 'Ćwiczenia', ICONS.lib, 'library'],
     ['stats', 'Postępy', ICONS.stats, 'progress'],
-    ...(syncConfigured ? [['account', sync.session ? 'Konto' : 'Zaloguj', ICONS.user, 'account'] as [string, string, string, string]] : [])
+    ['account', !syncConfigured ? 'Ustawienia' : sync.session ? 'Konto' : 'Zaloguj', ICONS.user, 'account']
   ];
   const syncDot = sync.error ? 'err' : sync.session ? (sync.busy ? 'busy' : 'ok') : 'off';
   const showTabs = wide || ['', 'library', 'progress', 'account', undefined].includes(r0);
@@ -73,7 +75,7 @@ export default function App() {
           {wide && <span className="brand">Dziennik siłowni</span>}
           {items.map(([k, l, ic, path]) => (
             <button key={k} className={'nav-item' + (tab === k ? ' on' : '')} aria-current={tab === k ? 'page' : undefined} onClick={() => nav(path)}>
-              <span className="nav-ic"><Icon d={ic} />{k === 'account' && <span className={'sync-dot ' + syncDot} aria-hidden="true" />}</span><span>{l}</span>
+              <span className="nav-ic"><Icon d={ic} />{k === 'account' && syncConfigured && <span className={'sync-dot ' + syncDot} aria-hidden="true" />}</span><span>{l}</span>
             </button>
           ))}
           {wide && (

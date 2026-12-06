@@ -110,6 +110,22 @@ export function sessionsFor(planItemId: number, sets: WorkoutSet[], workouts: Ma
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** Wszystkie sesje ćwiczenia ze wszystkich planów i cykli (także z planów, z których je usunięto), od najstarszej. */
+export function exerciseSessions(exerciseId: number, sets: WorkoutSet[], workouts: Map<number, Workout>): (Session & { planItemId: number; planId: number })[] {
+  const byW = new Map<number, WorkoutSet[]>();
+  for (const s of sets) {
+    if (s.exerciseId !== exerciseId) continue;
+    const w = workouts.get(s.workoutId);
+    if (!w || !w.endedAt) continue;
+    if (!byW.has(s.workoutId)) byW.set(s.workoutId, []);
+    byW.get(s.workoutId)!.push(s);
+  }
+  return [...byW.entries()].map(([wid, arr]) => {
+    const w = workouts.get(wid)!;
+    return { ...sessionFromSets(wid, w.startedAt, arr, w.exResults?.[arr[0].planItemId]), planItemId: arr[0].planItemId, planId: w.planId };
+  }).filter((s) => s.setsDone > 0).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export function sessionFromSets(workoutId: number, date: string, arr: WorkoutSet[], result?: ExerciseResult): Session {
   const done = arr.filter((s) => s.done);
   const top = done.reduce((m, s) => Math.max(m, s.weight), 0);

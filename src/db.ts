@@ -126,6 +126,16 @@ export interface Measurement {
   impFill?: Record<string, string[]>; // import → klucze dopisane do istniejącego pomiaru
 }
 
+/** Cel wagi: redukcja (spadek = dobrze), masa (wzrost = dobrze), utrzymanie. */
+export type WeightGoal = 'cut' | 'bulk' | 'keep';
+/** Ustawienia (jeden wiersz o stałym id, synchronizowany między urządzeniami). */
+export interface Settings {
+  id: number;
+  restSec?: number; // domyślna przerwa dla nowych ćwiczeń
+  weightGoal?: WeightGoal;
+}
+export const SETTINGS_ID = 1;
+
 export const db = new Dexie('dziennik-silowni') as Dexie & {
   exercises: EntityTable<Exercise, 'id'>;
   plans: EntityTable<Plan, 'id'>;
@@ -136,6 +146,7 @@ export const db = new Dexie('dziennik-silowni') as Dexie & {
   measurements: EntityTable<Measurement, 'id'>;
   equipment: EntityTable<Equipment, 'id'>;
   prs: EntityTable<PR, 'id'>;
+  settings: EntityTable<Settings, 'id'>;
 };
 
 db.version(1).stores({
@@ -221,6 +232,12 @@ db.version(4).stores({}).upgrade(async (tx) => {
 // Wersja 5: rekordy i wyniki historyczne wpisane ręcznie.
 db.version(5).stores({ prs: '++id, exerciseId, date' });
 
+// Wersja 6: ustawienia (domyślna przerwa, cel wagi) w bazie, żeby się synchronizowały. Przerwa przenoszona z przeglądarki.
+db.version(6).stores({ settings: 'id' }).upgrade(async (tx) => {
+  const rest = Number(localStorage.getItem('rest-default')) || 0;
+  if (rest) await tx.table('settings').put({ id: SETTINGS_ID, restSec: rest });
+});
+
 db.on('populate', async (tx) => {
   const s = seedRows();
   await tx.table('exercises').bulkAdd(s.exercises);
@@ -271,4 +288,4 @@ export async function loadSamplePlans() {
   });
 }
 
-export const ALL_TABLES = ['exercises', 'equipment', 'plans', 'planItems', 'cycles', 'workouts', 'sets', 'measurements', 'prs'] as const;
+export const ALL_TABLES = ['exercises', 'equipment', 'plans', 'planItems', 'cycles', 'workouts', 'sets', 'measurements', 'prs', 'settings'] as const;

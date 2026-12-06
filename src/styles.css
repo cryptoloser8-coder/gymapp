@@ -322,3 +322,13 @@ select.input option, select.input optgroup { background: var(--card); color: var
 .lg-dash { display: inline-block; width: 16px; height: 0; border-top: 2px dashed var(--accent); opacity: 0.6; margin-right: 4px; vertical-align: middle; }
 .chips.sm { gap: 6px; }
 .chips.sm .chip { height: 30px; padding: 0 11px; font-size: 13px; border-radius: 15px; }
+
+/* edycja zakończonego treningu */
+.edit-set { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.edit-set .chip { white-space: nowrap; }
+.edit-w { gap: 4px; }
+.edit-w .input { padding-left: 10px; padding-right: 6px; min-width: 0; }
+.edit-set .stepper { width: 118px; }
+.edit-set .stepper button { width: 36px; }
+.edit-cel { grid-column: 1 / -1; text-align: right; }
+.past-link { align-self: flex-start; margin-top: 10px; }
