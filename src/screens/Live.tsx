@@ -134,7 +134,12 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
           <span className="muted small">{doneCount}/{sets.length} serii</span>
         </div>
         <button className="icon-btn" aria-label="Pokaż stoper przerwy" onClick={() => (timer.state.visible ? null : timer.show())}><Icon d={ICONS.timer} /></button>
-        <button className="btn sm" onClick={() => { timer.stop(); finishWorkout(w.id); }}>Zakończ</button>
+        <button className="btn sm" onClick={() => {
+          const left = sets.length - doneCount;
+          if (!doneCount && !window.confirm('Żadna seria nie jest odhaczona. Zakończyć? Pusty trening nie zostanie zapisany.')) return;
+          if (doneCount && left && !window.confirm('Zostało ' + left + ' z ' + sets.length + ' serii nieodhaczonych. Zakończyć trening? Przy ćwiczeniach z niezrobionymi seriami progresja następnym razem poczeka.')) return;
+          timer.stop(); finishWorkout(w.id);
+        }}>Zakończ</button>
       </header>
       <div className="progress"><div style={{ width: (sets.length ? Math.round((doneCount / sets.length) * 100) : 0) + '%' }} /></div>
       {wide ? (

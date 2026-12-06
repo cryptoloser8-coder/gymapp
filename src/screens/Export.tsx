@@ -40,6 +40,8 @@ export function aiSummary(data: AllData) {
       return v.length ? '- ' + l + ': ' + num(v[0].values[k]) + ' → ' + num(v[v.length - 1].values[k]) + ' ' + u : null;
     }).filter(Boolean) as string[];
     if (lines.length) L.push('Pomiary ciała w tym zakresie:', ...lines);
+    const notes = meas.filter((m) => m.note).slice(-5);
+    if (notes.length) L.push('Notatki do pomiarów (ostatnie):', ...notes.map((m) => '- ' + fmtD(m.date, true) + ': ' + m.note));
   };
   block('całość', { kind: 'all' });
   const ac = activeCycle(data.cycles);
@@ -103,11 +105,11 @@ export default function Export({ data }: { data: AllData }) {
     download('silownia-' + stamp + '.json', JSON.stringify(out, null, 2), 'application/json');
   };
   const exportCsv = () => {
-    const rows: unknown[][] = [['data', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia_lub_sekundy', 'cel', 'jednostka', 'zrobiona', 'wynik_ćwiczenia', 'notatka_ćwiczenia', 'notatka_treningu']];
+    const rows: unknown[][] = [['data', 'cykl', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia_lub_sekundy', 'cel', 'jednostka', 'zrobiona', 'wynik_ćwiczenia', 'notatka_ćwiczenia', 'notatka_treningu']];
     data.sets.forEach((s) => {
       const w = data.wMap.get(s.workoutId);
       if (!w?.endedAt) return;
-      rows.push([w.startedAt.slice(0, 10), w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.unit === 'time' ? 's' : 'powt', s.done ? 'tak' : 'nie', s.idx === 0 ? resultTxt(w.exResults?.[s.planItemId], false) : '', s.idx === 0 ? w.exResults?.[s.planItemId]?.note ?? '' : '', s.idx === 0 ? w.note ?? '' : '']);
+      rows.push([w.startedAt.slice(0, 10), data.cycles.find((c) => c.id === w.cycleId)?.name ?? '', w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.unit === 'time' ? 's' : 'powt', s.done ? 'tak' : 'nie', s.idx === 0 ? resultTxt(w.exResults?.[s.planItemId], false) : '', s.idx === 0 ? w.exResults?.[s.planItemId]?.note ?? '' : '', s.idx === 0 ? w.note ?? '' : '']);
     });
     download('silownia-serie-' + stamp + '.csv', csv(rows), 'text/csv');
     const keys = measureKeys(data.measurements);
@@ -117,8 +119,8 @@ export default function Export({ data }: { data: AllData }) {
     const exRows: unknown[][] = [['nazwa', 'partie', 'sprzęt']];
     data.exercises.forEach((e) => exRows.push([e.name, (e.muscles ?? [e.muscle]).join(', '), e.equipment]));
     setTimeout(() => download('silownia-cwiczenia-' + stamp + '.csv', csv(exRows), 'text/csv'), 800);
-    const m: unknown[][] = [['data', ...keys.map(([, l, u]) => l + ' (' + u + ')')]];
-    data.measurements.forEach((x) => m.push([x.date, ...keys.map(([k]) => (x.values[k] != null ? num(x.values[k]) : ''))]));
+    const m: unknown[][] = [['data', ...keys.map(([, l, u]) => l + ' (' + u + ')'), 'notatka']];
+    data.measurements.forEach((x) => m.push([x.date, ...keys.map(([k]) => (x.values[k] != null ? num(x.values[k]) : '')), x.note ?? '']));
     setTimeout(() => download('silownia-pomiary-' + stamp + '.csv', csv(m), 'text/csv'), 400);
   };
   const importJson = async (f: File) => {

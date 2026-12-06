@@ -39,7 +39,7 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
         <input placeholder="Szukaj ćwiczenia" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj ćwiczenia" />
       </label>
       <div className="chips scroll-x">
-        {['Wszystkie', ...MUSCLES].map((m) => <Chip key={m} active={m === filt} onClick={() => setFilt(m)}>{m}</Chip>)}
+        {['Wszystkie', ...new Set([...MUSCLES, ...data.exercises.flatMap((e) => musclesOf(e))])].map((m) => <Chip key={m} active={m === filt} onClick={() => setFilt(m)}>{m}</Chip>)}
       </div>
       <div className="list card">
         {list.map((e) => {

@@ -11,15 +11,18 @@ export default function Measure({ data }: { data: AllData }) {
   const [extra, setExtra] = useState<[string, string, string][]>([]);
   const [newKey, setNewKey] = useState('');
   const [date, setDate] = useState(todayStr());
+  const [note, setNote] = useState('');
   const keys = measureKeys(data.measurements).concat(extra);
   const last = (k: string) => { for (let i = data.measurements.length - 1; i >= 0; i--) { const v = data.measurements[i].values[k]; if (v != null) return v; } return null; };
   const save = async () => {
     const values: Record<string, number> = {};
     Object.entries(vals).forEach(([k, v]) => { const n = parseNum(v); if (Number.isFinite(n)) values[k] = n; });
-    if (!Object.keys(values).length) return;
+    const n = note.trim();
+    if (!Object.keys(values).length && !n) return;
     const existing = await db.measurements.where('date').equals(date).first();
-    if (existing) await db.measurements.update(existing.id, { values: { ...existing.values, ...values } });
-    else await db.measurements.add({ date, values } as Measurement);
+    if (existing) await db.measurements.update(existing.id, { values: { ...existing.values, ...values }, ...(n ? { note: existing.note && existing.note !== n ? existing.note + ' | ' + n : n } : {}) });
+    else if (Object.keys(values).length) await db.measurements.add({ date, values, ...(n ? { note: n } : {}) } as Measurement);
+    else return;
     back('progress');
   };
   const filled = Object.values(vals).some((v) => Number.isFinite(parseNum(v)));
@@ -47,6 +50,7 @@ export default function Measure({ data }: { data: AllData }) {
           setNewKey('');
         }}>+ Dodaj</button>
       </div>
+      <label className="field"><span className="label">Notatka (opcjonalnie)</span><input className="input" value={note} placeholder="np. rano na czczo, po dniu ładowania" onChange={(e) => setNote(e.target.value)} /></label>
       <div className="sticky-foot"><button className="btn primary block" disabled={!filled} onClick={save}>Zapisz pomiar</button></div>
     </div>
   );

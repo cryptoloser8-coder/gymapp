@@ -1,7 +1,7 @@
 import { startWorkout } from '../actions';
 import { selectCycle, useSelectedCycle, type AllData } from '../data';
 import { loadSamplePlans } from '../db';
-import { duration, fmtD, fmtDay, fmtLong, pluralEx, pluralSets } from '../logic';
+import { duration, fmtD, fmtDay, fmtLong, pluralEx, pluralSets, todayStr } from '../logic';
 import { nav } from '../router';
 import { useState } from 'react';
 import { syncConfigured, useSync } from '../sync';
@@ -56,7 +56,7 @@ export default function Home({ data }: { data: AllData }) {
   // treningi w tym tygodniu (od poniedziałku)
   const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
   const thisWeek = cDone.filter((w) => new Date(w.startedAt) >= mon).length;
-  const ended = cycle.endDate && cycle.endDate < new Date().toISOString().slice(0, 10);
+  const ended = cycle.endDate && cycle.endDate < todayStr();
 
   return (
     <div className="page">

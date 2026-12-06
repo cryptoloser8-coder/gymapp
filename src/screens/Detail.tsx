@@ -79,10 +79,10 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, initialItem, 
       <div className="card pad col gap-s">
         <div className="row between">
           <span className="strong">{byReps ? (u === 'time' ? 'Czas trening po treningu' : 'Powtórzenia trening po treningu') : 'Ciężar roboczy trening po treningu'}</span>
-          <span className="accent small strong">{cur - pi.baseWeight >= 0 ? '+' : ''}{num(cur - pi.baseWeight)} kg od startu</span>
+          <span className="accent small strong">{byReps ? (n ? (tgt.reps - sessions[0].reps >= 0 ? '+' : '') + (tgt.reps - sessions[0].reps) + (u === 'time' ? ' s' : ' powt.') + ' od startu' : '') : (cur - pi.baseWeight >= 0 ? '+' : '') + num(cur - pi.baseWeight) + ' kg od startu'}</span>
         </div>
         <TimeChart pts={chartPts} extra={chartExtra} unit={byReps ? (u === 'time' ? 's' : 'powt.') : 'kg'} fmt={(v) => num(v)} ranges={!compact} height={compact ? 180 : undefined} emptyText="Wykres pojawi się po pierwszym treningu." />
-        <span className="chart-legend small muted"><span><i className="lg-dot main" /> trening</span><span><i className="lg-ring" /> cel na dziś</span></span>
+        <span className="chart-legend small muted"><span><i className="lg-dot acc" /> trening</span><span><i className="lg-ring" /> cel na dziś</span></span>
         <span className="muted small">Start: {fmtW(pi.baseWeight, bw)} · {ruleTxt(pi)}</span>
         {pi.note && <span className="small">Notatka: {pi.note}</span>}
       </div>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { deletePlan, savePlan, type DraftItem } from '../actions';
 import type { AllData } from '../data';
 import type { Exercise, Freq, ProgMode, SetUnit } from '../db';
-import { exMeta, fmtAmt, fmtSec, fmtStep, FREQ_OPTIONS, modeOptions, STEPS, fmtD, fmtW, isBw, num, parseNum, ruleTxt, todayStr } from '../logic';
+import { exMeta, fmtAmt, fmtSec, fmtStep, FREQ_OPTIONS, modeOptions, STEPS, fmtD, fmtW, isBw, num, parseNum, ruleTxt, sessionsFor, target, todayStr, type Target } from '../logic';
 import { back, nav } from '../router';
 import { defaultRest } from '../timer';
 import { Chip, Icon, ICONS, NumChoice, Stepper, TopBar } from '../components/ui';
@@ -32,7 +32,11 @@ export default function Editor({ data, planId, cycleId: cycleIn }: { data: AllDa
   }
 
   if (mode.m === 'item') {
-    return <PlanItemForm data={data} ctx={name} form={mode.draft} isNew={mode.idx === null}
+    const prevId = mode.idx === null ? undefined : items[mode.idx]?.id;
+    const prevPi = prevId ? data.planItems.find((x) => x.id === prevId) : undefined;
+    const hist = prevPi ? sessionsFor(prevPi.id, data.sets, data.wMap) : [];
+    const current = prevPi && hist.length ? target(prevPi, hist) : undefined;
+    return <PlanItemForm data={data} ctx={name} form={mode.draft} isNew={mode.idx === null} current={current}
       onBack={() => setMode({ m: mode.idx === null ? 'pick' : 'list' })}
       onSave={(f) => {
         const prev = mode.idx === null ? null : items[mode.idx];
@@ -100,8 +104,8 @@ function confirmDelete() {
   return window.confirm('Usunąć ten trening z cyklu? Jeśli ma historię, zostanie zarchiwizowany, a postępy zostaną.');
 }
 
-function PlanItemForm({ data, ctx, form, isNew, onBack, onSave }: {
-  data: AllData; ctx: string; form: ItemForm; isNew: boolean; onBack: () => void; onSave: (f: ItemForm) => void;
+function PlanItemForm({ data, ctx, form, isNew, current, onBack, onSave }: {
+  data: AllData; ctx: string; form: ItemForm; isNew: boolean; current?: Target; onBack: () => void; onSave: (f: ItemForm) => void;
 }) {
   const [f, setF] = useState(form);
   const e = data.exMap.get(f.exerciseId);
@@ -138,6 +142,7 @@ function PlanItemForm({ data, ctx, form, isNew, onBack, onSave }: {
       <label className="field">
         <span className="label">{isBw(e) || timed ? 'Dodatkowy ciężar startowy (kg)' : 'Ciężar startowy (kg)'}</span>
         <input className="input" inputMode="decimal" value={f.weight} placeholder="0" onChange={(ev) => set({ weight: ev.target.value })} />
+        {current && <span className="note">Obecny cel: {fmtW(current.weight, isBw(e) || timed)} × {fmtAmt(current.reps, f.unit)}. Liczy się z ostatniego treningu, więc zmiana ciężaru startowego go nie zmieni. Inny ciężar ustawisz na treningu (ołówek przy ciężarze), a progresja pojedzie od niego.</span>}
       </label>
       <div className="field">
         <span className="label">Progresja: co zwiększać</span>
