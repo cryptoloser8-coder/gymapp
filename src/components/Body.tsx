@@ -10,7 +10,7 @@ import figUrl from '../assets/sylwetka.webp';
 // ---------- kierunek zmian: co jest „dobre” ----------
 const LOWER_BETTER = new Set(['waga', 'talia', 'bf', 'biodra']);
 const HIGHER_BETTER = new Set(['biceps']);
-// cel wagi z ustawień: przy masie wzrost wagi jest dobry, przy utrzymaniu bez koloru
+// cel wagi z cyklu (redukcja/masa/utrzymanie): przy masie wzrost wagi jest dobry, przy utrzymaniu bez koloru
 let goal: WeightGoal = 'cut';
 export const tone = (k: string, d: number) => (Math.abs(d) < 1e-9 ? 'flat'
   : k === 'waga' && goal !== 'cut' ? (goal === 'bulk' ? (d > 0 ? 'good' : 'bad') : 'flat')
@@ -24,8 +24,8 @@ const SHORT: Record<string, string> = { bf: 'BF', waga: 'Waga' };
 interface Stat { k: string; label: string; unit: string; pts: { d: string; v: number }[]; cur: number; first: number; firstDate: string; delta: number }
 
 /** Zakładka Ciało: sylwetka z obwodami, kafle z trendem, wykres w czasie i tabela historii. */
-export default function BodyView({ data, meas }: { data: AllData; meas: Measurement[] }) {
-  goal = data.settings.weightGoal ?? 'cut';
+export default function BodyView({ data, meas, goal: g }: { data: AllData; meas: Measurement[]; goal: WeightGoal }) {
+  goal = g;
   const keys = measureKeys(data.measurements);
   const lastDate = meas.length ? meas[meas.length - 1].date : todayStr();
   const daysAgo = (n: number) => { const d = toDate(lastDate); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
