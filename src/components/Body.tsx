@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
-import { db, type Measurement } from '../db';
+import { db, type Measurement, type WeightGoal } from '../db';
 import { fmtD, measureKeys, num, todayStr, toDate } from '../logic';
 import { nav } from '../router';
 import { Chip, Empty } from './ui';
@@ -10,7 +10,11 @@ import figUrl from '../assets/sylwetka.webp';
 // ---------- kierunek zmian: co jest „dobre” ----------
 const LOWER_BETTER = new Set(['waga', 'talia', 'bf', 'biodra']);
 const HIGHER_BETTER = new Set(['biceps']);
-export const tone = (k: string, d: number) => (Math.abs(d) < 1e-9 ? 'flat' : LOWER_BETTER.has(k) ? (d < 0 ? 'good' : 'bad') : HIGHER_BETTER.has(k) ? (d > 0 ? 'good' : 'bad') : 'flat');
+// cel wagi z ustawień: przy masie wzrost wagi jest dobry, przy utrzymaniu bez koloru
+let goal: WeightGoal = 'cut';
+export const tone = (k: string, d: number) => (Math.abs(d) < 1e-9 ? 'flat'
+  : k === 'waga' && goal !== 'cut' ? (goal === 'bulk' ? (d > 0 ? 'good' : 'bad') : 'flat')
+  : LOWER_BETTER.has(k) ? (d < 0 ? 'good' : 'bad') : HIGHER_BETTER.has(k) ? (d > 0 ? 'good' : 'bad') : 'flat');
 const arrow = (d: number) => (Math.abs(d) < 1e-9 ? '=' : d > 0 ? '▲' : '▼');
 const signed = (d: number) => (d > 0 ? '+' : d < 0 ? '−' : '') + num(Math.abs(Math.round(d * 100) / 100));
 
@@ -21,6 +25,7 @@ interface Stat { k: string; label: string; unit: string; pts: { d: string; v: nu
 
 /** Zakładka Ciało: sylwetka z obwodami, kafle z trendem, wykres w czasie i tabela historii. */
 export default function BodyView({ data, meas }: { data: AllData; meas: Measurement[] }) {
+  goal = data.settings.weightGoal ?? 'cut';
   const keys = measureKeys(data.measurements);
   const lastDate = meas.length ? meas[meas.length - 1].date : todayStr();
   const daysAgo = (n: number) => { const d = toDate(lastDate); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
