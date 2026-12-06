@@ -5,8 +5,11 @@ import { useRestTimer } from '../timer';
 const POS_KEY = 'rest-timer-pos';
 const MIN_KEY = 'rest-timer-min';
 
-/** Pływający stoper przerwy: można go przeciągać po ekranie i zwinąć. */
-export default function RestTimer() {
+/**
+ * Stoper przerwy. Na telefonie zadokowany na dole ekranu (nad dolnym menu, jeśli jest), żeby nie zasłaniał serii;
+ * na szerokim ekranie pływający: można go przeciągać i zwinąć.
+ */
+export default function RestTimer({ docked, aboveTabs }: { docked?: boolean; aboveTabs?: boolean }) {
   const { state, remaining, add, togglePause, stop, start } = useRestTimer();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
@@ -61,6 +64,33 @@ export default function RestTimer() {
   const running = !!state.endAt;
   const finished = running && remaining <= 0;
   const frac = state.total ? Math.min(1, remaining / state.total) : 0;
+  if (docked) {
+    const r = 24, c = 2 * Math.PI * r;
+    return (
+      <div className={'rest-dock' + (aboveTabs ? ' above-tabs' : '') + (finished ? ' done' : '')} role="timer" aria-label={'Przerwa: ' + clock(remaining)}>
+        <div className="rd-row">
+          <div className="rt-ring">
+            <svg width={(r + 4) * 2} height={(r + 4) * 2} aria-hidden="true">
+              <circle cx={r + 4} cy={r + 4} r={r} stroke="#2E3238" strokeWidth={5} fill="none" />
+              <circle cx={r + 4} cy={r + 4} r={r} stroke="var(--accent)" strokeWidth={5} fill="none"
+                strokeDasharray={c} strokeDashoffset={c * (1 - frac)} strokeLinecap="round" transform={`rotate(-90 ${r + 4} ${r + 4})`} />
+            </svg>
+            <span className="rt-time rd-time">{finished ? '0:00' : clock(Math.ceil(remaining))}</span>
+          </div>
+          <div className="col grow">
+            <span className="strong clamp">{finished ? 'Koniec przerwy!' : running ? 'Przerwa' : 'Pauza'}{state.label ? ' · ' + state.label : ''}</span>
+            {state.sub && <span className="muted small clamp">{state.sub}</span>}
+          </div>
+          <button className="btn primary sm" onClick={stop}>{finished ? 'Zamknij' : 'Pomiń'}</button>
+        </div>
+        <div className="rd-btns">
+          <button onClick={() => add(-15)} aria-label="Odejmij 15 sekund">−15 s</button>
+          <button onClick={finished ? () => start(state.total, state.label, state.sub) : togglePause}>{running && !finished ? 'Pauza' : finished ? 'Od nowa' : 'Start'}</button>
+          <button onClick={() => add(15)} aria-label="Dodaj 15 sekund">+15 s</button>
+        </div>
+      </div>
+    );
+  }
   const R = mini ? 16 : 34, C = 2 * Math.PI * R;
   const style: React.CSSProperties = pos ? { left: pos.x, top: pos.y } : { right: 16, bottom: 96 };
 

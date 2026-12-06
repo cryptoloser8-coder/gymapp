@@ -56,9 +56,10 @@ function rolling(pts: { t: number; v: number }[], days: number) {
  * Wspólny wykres w czasie: oś dat z podziałką, oś wartości z siatką i jednostką,
  * przerwy w danych zaznaczone na osi, podgląd wartości po dotknięciu/najechaniu, opcjonalny wybór okresu i średnia.
  */
-export default function TimeChart({ pts, unit, fmt = num, avgDays, ranges, extra, height, emptyText }: {
+export default function TimeChart({ pts, unit, fmt = num, avgDays, ranges, extra, height, emptyText, goal }: {
   pts: ChartPoint[]; unit: string; fmt?: (v: number) => string; avgDays?: number; ranges?: boolean;
   extra?: ChartPoint & { label: string }; height?: number; emptyText?: string;
+  goal?: { v: number; label: string }; // pozioma linia celu (np. waga docelowa)
 }) {
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -113,7 +114,7 @@ export default function TimeChart({ pts, unit, fmt = num, avgDays, ranges, extra
       const s = geo.find((q) => t >= q.t0 && t <= q.t1) ?? geo.reduce((a, q) => (Math.abs(q.t0 - t) < Math.abs(a.t0 - t) ? q : a));
       return s.t1 === s.t0 ? (s.x0 + s.x1) / 2 : s.x0 + ((t - s.t0) / (s.t1 - s.t0)) * (s.x1 - s.x0);
     };
-    const vs = all.map((p) => p.v);
+    const vs = all.map((p) => p.v).concat(goal ? [goal.v] : []);
     let mn = Math.min(...vs), mx = Math.max(...vs);
     const pad = Math.max((mx - mn) * 0.12, Math.abs(mx) * 0.02, 0.5); mn -= pad; mx += pad;
     if (Math.min(...vs) >= 0 && mn < 0) mn = 0;
@@ -141,7 +142,7 @@ export default function TimeChart({ pts, unit, fmt = num, avgDays, ranges, extra
     solid.push(cur);
     const toX = X && P.length ? `M${x(P[P.length - 1].t).toFixed(1)} ${y(P[P.length - 1].v).toFixed(1)} L${x(X.t).toFixed(1)} ${y(X.v).toFixed(1)}` : '';
     return { P, X, all, geo, x, y, yTicks, xTicks, solid, dashed, toX };
-  }, [shown, extra, W, H, avgDays]);
+  }, [shown, extra, W, H, avgDays, goal?.v]);
 
   if (!g || sorted.length + (extra ? 1 : 0) < 2) return emptyText ? <p className="note">{emptyText}</p> : null;
 
@@ -186,6 +187,12 @@ export default function TimeChart({ pts, unit, fmt = num, avgDays, ranges, extra
           {g.xTicks.map((t, i) => (
             <g key={'x' + i}><line x1={t.x} x2={t.x} y1={H - B} y2={H - B + 4} className="tc-axis" /><text x={t.x} y={H - 7} textAnchor="middle" className="tc-lbl">{t.l}</text></g>
           ))}
+          {goal && (
+            <g>
+              <line x1={L} x2={W - R} y1={g.y(goal.v)} y2={g.y(goal.v)} className="tc-goal" />
+              <text x={W - R} y={g.y(goal.v) - 6} textAnchor="end" className="tc-goal-t">{goal.label}</text>
+            </g>
+          )}
           {g.dashed.map((d, i) => <path key={'d' + i} d={d} className="tc-gap" />)}
           {g.toX && <path d={g.toX} className="tc-gap" />}
           {g.solid.filter(Boolean).map((d, i) => <path key={'s' + i} d={d} className="tc-line" />)}

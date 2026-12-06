@@ -1,31 +1,33 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
-import { db, type Measurement, type WeightGoal } from '../db';
-import { fmtD, measureKeys, num, todayStr, toDate } from '../logic';
+import type { Cycle, Measurement, WeightGoal } from '../db';
+import { agoTxt, daysSince, fmtD, fmtDay, measureGoalStatus, measureKeys, num, todayStr, toDate, weightGoalStatus } from '../logic';
 import { nav } from '../router';
-import { Chip, Empty } from './ui';
+import { Chip, Empty, Icon, ICONS } from './ui';
 import TimeChart from './Chart';
 import figUrl from '../assets/sylwetka.webp';
 
 // ---------- kierunek zmian: co jest „dobre” ----------
 const LOWER_BETTER = new Set(['waga', 'talia', 'bf', 'biodra']);
 const HIGHER_BETTER = new Set(['biceps']);
-// cel wagi z cyklu (redukcja/masa/utrzymanie): przy masie wzrost wagi jest dobry, przy utrzymaniu bez koloru
-let goal: WeightGoal = 'cut';
-export const tone = (k: string, d: number) => (Math.abs(d) < 1e-9 ? 'flat'
+/** Kolor zmiany. Cel wagi z cyklu (redukcja/masa/utrzymanie): przy masie wzrost wagi jest dobry, przy utrzymaniu bez koloru. */
+export const tone = (k: string, d: number, goal: WeightGoal = 'cut') => (Math.abs(d) < 1e-9 ? 'flat'
   : k === 'waga' && goal !== 'cut' ? (goal === 'bulk' ? (d > 0 ? 'good' : 'bad') : 'flat')
   : LOWER_BETTER.has(k) ? (d < 0 ? 'good' : 'bad') : HIGHER_BETTER.has(k) ? (d > 0 ? 'good' : 'bad') : 'flat');
 const arrow = (d: number) => (Math.abs(d) < 1e-9 ? '=' : d > 0 ? '▲' : '▼');
 const signed = (d: number) => (d > 0 ? '+' : d < 0 ? '−' : '') + num(Math.abs(Math.round(d * 100) / 100));
 
-const RANGES: [string, string, number][] = [['1m', '1 mies.', 31], ['3m', '3 mies.', 92], ['6m', '6 mies.', 183], ['1y', 'Rok', 366], ['all', 'Wszystko', 0]];
+const RANGES: [string, string, number][] = [['1m', '1M', 31], ['3m', '3M', 92], ['6m', '6M', 183], ['1y', 'Rok', 366], ['all', 'Całość', 0]];
 const SHORT: Record<string, string> = { bf: 'BF', waga: 'Waga' };
+const DAY = 864e5;
 
 interface Stat { k: string; label: string; unit: string; pts: { d: string; v: number }[]; cur: number; first: number; firstDate: string; delta: number }
 
-/** Zakładka Ciało: sylwetka z obwodami, kafle z trendem, wykres w czasie i tabela historii. */
-export default function BodyView({ data, meas, goal: g }: { data: AllData; meas: Measurement[]; goal: WeightGoal }) {
-  goal = g;
+/**
+ * Zakładka Ciało: kiedy był ostatni pomiar, karta wagi (średnia, tempo, linia i postęp celu cyklu),
+ * sylwetka z obwodami (dotknięcie obwodu pokazuje jego wykres) i historia pomiarów jako lista.
+ */
+export default function BodyView({ data, meas, goal, cycle }: { data: AllData; meas: Measurement[]; goal: WeightGoal; cycle?: Cycle }) {
   const keys = measureKeys(data.measurements);
   const lastDate = meas.length ? meas[meas.length - 1].date : todayStr();
   const daysAgo = (n: number) => { const d = toDate(lastDate); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -39,153 +41,208 @@ export default function BodyView({ data, meas, goal: g }: { data: AllData; meas:
     if (!pts.length) return null;
     return { k, label: l, unit: u, pts, cur: pts[pts.length - 1].v, first: pts[0].v, firstDate: pts[0].d, delta: pts[pts.length - 1].v - pts[0].v };
   }).filter(Boolean) as Stat[];
-  const [metric, setMetric] = useState('waga');
-  const sel = stats.find((s) => s.k === metric) ?? stats[0];
   const by = Object.fromEntries(stats.map((s) => [s.k, s]));
+  const girths = stats.filter((s) => s.k !== 'waga');
+  const [metric, setMetric] = useState<string | undefined>(undefined);
+  const sel = girths.find((s) => s.k === metric) ?? girths.find((s) => s.pts.length >= 2) ?? girths[0];
+
+  // kiedy ostatnio: cokolwiek i osobno obwody (ze wszystkich pomiarów, nie tylko z zakresu)
+  const all = data.measurements;
+  const lastAny = all[all.length - 1];
+  const lastGirth = [...all].reverse().find((m) => Object.keys(m.values).some((k) => k !== 'waga'));
+
+  const header = (
+    <div className="row between gap">
+      <span className="col">
+        <span className="strong">{lastAny ? 'Ostatni pomiar: ' + fmtDay(lastAny.date).toLowerCase() : 'Nie masz jeszcze pomiarów'}</span>
+        <span className="muted small">{lastAny ? agoTxt(daysSince(lastAny.date)) + (lastGirth ? ' · obwody ' + agoTxt(daysSince(lastGirth.date)) : ' · bez obwodów') : 'Zacznij od wagi, obwody dodasz, kiedy chcesz.'}</span>
+      </span>
+      <button className="btn primary sm nowrap" onClick={() => nav('measure')}>+ Pomiar</button>
+    </div>
+  );
+
+  if (!meas.length) return <div className="col gap">{header}<Empty>Brak pomiarów w tym zakresie.</Empty></div>;
+
+  const w = by.waga as Stat | undefined;
+  const gs = cycle ? weightGoalStatus(cycle, data.measurements) : undefined;
 
   return (
     <div className="col gap">
-      <div className="row gap">
-        <button className="btn dashed grow" onClick={() => nav('measure')}>+ Dodaj pomiar</button>
-        <button className="btn ghost" onClick={() => nav('import')}>Import i usuwanie</button>
+      {header}
+      <div className="chips even" role="group" aria-label="Okres">
+        {RANGES.map(([k, l]) => <Chip key={k} active={range === k} onClick={() => setRange(k)}>{l}</Chip>)}
       </div>
-      {!meas.length ? <Empty>Brak pomiarów w tym zakresie.</Empty> : (
-        <>
-          <div className="chips wrap" role="group" aria-label="Okres">
-            {RANGES.map(([k, l]) => <Chip key={k} active={range === k} onClick={() => setRange(k)}>{l}</Chip>)}
-          </div>
-          {!stats.length ? <Empty>Brak pomiarów w tym okresie. Wybierz dłuższy.</Empty> : (
-            <>
-              <div className="body-hero">
-                <div className="card pad col gap-s body-fig-card">
-                  <div className="row between"><span className="strong">Sylwetka</span><span className="muted small">zmiana {from ? 'od ' + fmtD(inRange[0].date, true) : 'od pierwszego pomiaru'}</span></div>
-                  <BodyFigure by={by} />
-                </div>
-                <div className="body-tiles">
-                  {stats.map((s) => (
-                    <button key={s.k} className={'stat body-tile' + (s.k === sel?.k ? ' on' : '')} onClick={() => setMetric(s.k)} aria-pressed={s.k === sel?.k}>
-                      <span className="row between gap-s"><span className="muted small">{s.label}</span><MiniLine pts={s.pts} tone={tone(s.k, s.delta)} /></span>
-                      <span className="strong big">{num(s.cur)} <span className="muted small">{s.unit}</span></span>
-                      <span className={'small strong tone-' + tone(s.k, s.delta)}>{s.pts.length < 2 ? 'jeden pomiar' : arrow(s.delta) + ' ' + signed(s.delta) + ' ' + s.unit}</span>
-                      {s.pts.length >= 2 && <span className="muted small">od {num(s.first)} ({fmtD(s.firstDate, true)})</span>}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {sel && sel.pts.length >= 2 && (
-                <div className="card pad col gap-s">
-                  <div className="row between wrap gap-s">
-                    <span className="col"><span className="strong">{sel.label}</span><span className="muted small">{sel.pts.length} pomiarów · {fmtD(sel.pts[0].d, true)} – {fmtD(sel.pts[sel.pts.length - 1].d, true)}</span></span>
-                    <span className={'pill tone-' + tone(sel.k, sel.delta)}>{arrow(sel.delta)} {signed(sel.delta)} {sel.unit}</span>
-                  </div>
-                  <TimeChart key={sel.k + range} pts={sel.pts} unit={sel.unit} avgDays={sel.pts.length > 20 ? 7 : undefined} />
-                  <div className="chart-legend small muted">
-                    {sel.pts.length > 20 ? <><span><i className="lg-dot" /> pomiar</span><span><i className="lg-line" /> średnia 7 dni</span></> : <span><i className="lg-line" /> pomiary</span>}
-                    <span><i className="lg-dash" /> przerwa w pomiarach</span>
-                    <span>min {num(Math.min(...sel.pts.map((p) => p.v)))} · max {num(Math.max(...sel.pts.map((p) => p.v)))} {sel.unit}</span>
-                  </div>
+      {!stats.length ? <Empty>Brak pomiarów w tym okresie. Wybierz dłuższy.</Empty> : (
+        <div className="body-grid">
+          {w && <WeightCard w={w} goal={goal} target={gs?.target} gs={gs} cycle={cycle} />}
+
+          {girths.length > 0 && (
+            <div className="card pad col gap-s">
+              <div className="row between baseline gap-s"><span className="strong">Obwody</span><span className="muted small">zmiana od {fmtD(inRange[0].date, true)}</span></div>
+              <BodyFigure by={by} goal={goal} sel={sel?.k} onSel={setMetric} />
+              {girths.some((s) => !FIG_KEYS.has(s.k)) && (
+                <div className="chips wrap sm" role="group" aria-label="Pozostałe pomiary">
+                  {girths.filter((s) => !FIG_KEYS.has(s.k)).map((s) => <Chip key={s.k} active={s.k === sel?.k} onClick={() => setMetric(s.k)}>{SHORT[s.k] ?? s.label}: {num(s.cur)} {s.unit}</Chip>)}
                 </div>
               )}
-              <History meas={inRange} keys={keys.filter(([k]) => stats.some((s) => s.k === k))} />
-            </>
+              {sel && (
+                <div className="col gap-s girth-detail">
+                  <div className="row between gap-s">
+                    <span className="col">
+                      <span className="strong">{SHORT[sel.k] ?? sel.label}: {sel.pts.length >= 2 ? num(sel.first) + ' → ' : ''}{num(sel.cur)} {sel.unit}</span>
+                      <span className="muted small">{sel.pts.length} {sel.pts.length === 1 ? 'pomiar' : 'pomiarów'}{(() => { const g = cycle?.goals?.body?.find((b) => b.key === sel.k); const st = g && cycle ? measureGoalStatus(cycle, data.measurements, sel.k, g) : undefined; return st?.target != null ? ' · cel cyklu ' + num(st.target) + ' ' + sel.unit : ''; })()}</span>
+                    </span>
+                    {sel.pts.length >= 2 && <span className={'pill tone-' + tone(sel.k, sel.delta, goal)}>{arrow(sel.delta)} {signed(sel.delta)} {sel.unit}</span>}
+                  </div>
+                  {sel.pts.length >= 2 && <TimeChart key={sel.k + range} pts={sel.pts} unit={sel.unit} height={180} goal={(() => { const t = cycle?.goals?.body?.find((b) => b.key === sel.k)?.target; return t != null ? { v: t, label: 'cel ' + num(t) + ' ' + sel.unit } : undefined; })()} />}
+                </div>
+              )}
+            </div>
           )}
-        </>
+
+          <History meas={inRange} keys={keys.filter(([k]) => stats.some((s) => s.k === k))} goal={goal} />
+        </div>
       )}
+    </div>
+  );
+}
+
+// ---------- waga ----------
+
+/** Karta wagi: obecna wartość, średnia z 7 dni, zmiana i tempo, wykres z linią celu oraz postęp do celu cyklu. */
+function WeightCard({ w, goal, target, gs, cycle }: { w: Stat; goal: WeightGoal; target?: number; gs?: ReturnType<typeof weightGoalStatus>; cycle?: Cycle }) {
+  const last = w.pts[w.pts.length - 1];
+  const t1 = toDate(last.d).getTime();
+  const week = w.pts.filter((p) => t1 - toDate(p.d).getTime() < 7 * DAY);
+  const avg = week.reduce((a, p) => a + p.v, 0) / week.length;
+  const spanDays = (t1 - toDate(w.firstDate).getTime()) / DAY;
+  const tempo = w.pts.length >= 2 && spanDays >= 7 ? (w.delta / spanDays) * 7 : null;
+  // prognoza: tylko gdy tempo prowadzi w stronę celu i cel jest w rozsądnym czasie
+  let eta = '';
+  if (tempo != null && target != null && Math.abs(tempo) >= 0.05 && Math.abs(target - avg) > 0.05) {
+    const weeks = (target - avg) / tempo;
+    if (weeks > 0 && weeks <= 104) { const d = new Date(); d.setDate(d.getDate() + Math.round(weeks * 7)); eta = 'w tym tempie ok. ' + fmtD(d, d.getFullYear() !== new Date().getFullYear()); }
+  }
+  const left = target != null ? Math.abs(last.v - target) : null;
+  return (
+    <div className="card pad col gap-s">
+      <div className="row between gap">
+        <span className="col">
+          <span className="muted small strong">Waga{goal === 'cut' ? ' · redukcja' : goal === 'bulk' ? ' · masa' : ' · utrzymanie'}</span>
+          <span className="stat-big">{num(last.v)} <span className="muted unit">kg</span></span>
+          <span className="muted small">{week.length > 1 ? 'średnia z 7 dni: ' + num(Math.round(avg * 10) / 10) + ' kg' : fmtD(last.d, true)}</span>
+        </span>
+        {w.pts.length >= 2 && (
+          <span className="col right">
+            <span className={'pill tone-' + tone('waga', w.delta, goal)}>{arrow(w.delta)} {signed(w.delta)} kg</span>
+            <span className="muted small">od {fmtD(w.firstDate, true)}</span>
+            {tempo != null && <span className="small strong">{signed(Math.round(tempo * 100) / 100)} kg / tydzień</span>}
+          </span>
+        )}
+      </div>
+      {w.pts.length >= 2 ? (
+        <>
+          <TimeChart key={w.firstDate + w.pts.length} pts={w.pts} unit="kg" avgDays={w.pts.length >= 8 ? 7 : undefined} goal={target != null ? { v: target, label: 'cel ' + num(target) + ' kg' } : undefined} />
+          <div className="chart-legend small muted">
+            {w.pts.length >= 8 ? <><span><i className="lg-dot" /> pomiar</span><span><i className="lg-line" /> średnia 7 dni</span></> : <span><i className="lg-line" /> pomiary</span>}
+            {target != null && <span><i className="lg-dash" /> cel</span>}
+            <span>min {num(Math.min(...w.pts.map((p) => p.v)))} · max {num(Math.max(...w.pts.map((p) => p.v)))} kg</span>
+          </div>
+        </>
+      ) : <p className="note">Wykres pojawi się po drugim pomiarze.</p>}
+      {target != null && left != null ? (
+        <div className="col gap-s goal-block">
+          <div className="row between small"><span className="strong">{left < 0.05 || gs?.pct === 1 ? 'Cel osiągnięty' : 'Do celu zostało ' + num(Math.round(left * 10) / 10) + ' kg'}</span>{gs?.pct != null && <span className="accent strong">{Math.round(gs.pct * 100)}%</span>}</div>
+          {gs?.pct != null && <span className="goal-bar"><i style={{ width: Math.round(gs.pct * 100) + '%' }} /></span>}
+          <span className="muted small">{[gs?.start ? 'start ' + num(gs.start.v) + ' kg' : '', 'cel ' + num(target) + ' kg', eta].filter(Boolean).join(' · ')}</span>
+        </div>
+      ) : cycle && !cycle.endDate ? (
+        <button className="link small goal-add" onClick={() => nav('cycles/edit/' + cycle.id)}>+ Ustaw wagę docelową w cyklu</button>
+      ) : null}
     </div>
   );
 }
 
 // ---------- sylwetka z obwodami ----------
 
-/** Sylwetka: punkty pomiaru na ciele i etykiety z wartością i zmianą. */
-function BodyFigure({ by }: { by: Record<string, Stat> }) {
-  // [klucz, y na sylwetce, x punktu, strona etykiety]; punkty dopasowane do obrazka sylwetki
-  const spots: [string, number, number, 'L' | 'R'][] = [['klatka', 113, 180, 'L'], ['biceps', 130, 233, 'R'], ['talia', 165, 181, 'L'], ['biodra', 190, 181, 'R'], ['udo', 259, 161, 'L']];
+// [klucz, y na sylwetce, x punktu, strona etykiety]; punkty dopasowane do obrazka sylwetki
+const SPOTS: [string, number, number, 'L' | 'R'][] = [['klatka', 113, 180, 'L'], ['biceps', 130, 233, 'R'], ['talia', 165, 181, 'L'], ['biodra', 190, 181, 'R'], ['udo', 259, 161, 'L']];
+const SPOT_LBL: Record<string, string> = { klatka: 'Klatka', biceps: 'Biceps', talia: 'Talia', biodra: 'Biodra', udo: 'Udo' };
+const FIG_KEYS = new Set(SPOTS.map((s) => s[0]));
+
+/** Sylwetka: punkty pomiaru na ciele i etykiety z wartością i zmianą. Etykieta jest przyciskiem: wybiera obwód do wykresu, a brakujący prowadzi do pomiaru. */
+function BodyFigure({ by, goal, sel, onSel }: { by: Record<string, Stat>; goal: WeightGoal; sel?: string; onSel: (k: string) => void }) {
   const lbl = (k: string, y: number, side: 'L' | 'R') => {
     const s = by[k];
     const x = side === 'L' ? 8 : 352;
     const anchor = side === 'L' ? 'start' : 'end';
-    const t = s ? tone(k, s.delta) : 'flat';
+    const t = s ? tone(k, s.delta, goal) : 'flat';
+    const act = () => (s ? onSel(k) : nav('measure'));
     return (
-      <g key={'l' + k}>
-        <text x={x} y={y - 14} textAnchor={anchor} className="fig-name">{s?.label ?? k}</text>
-        <text x={x} y={y + 4} textAnchor={anchor} className="fig-val">{s ? num(s.cur) + ' ' + s.unit : '—'}</text>
-        {s && s.pts.length >= 2 && <text x={x} y={y + 20} textAnchor={anchor} className={'fig-delta tone-' + t}>{arrow(s.delta)} {signed(s.delta)}</text>}
+      <g key={'l' + k} className="fig-lbl" role="button" tabIndex={0} aria-pressed={s ? sel === k : undefined}
+        aria-label={s ? s.label + ': ' + num(s.cur) + ' ' + s.unit + ', pokaż wykres' : SPOT_LBL[k] + ': brak pomiaru, dodaj'}
+        onClick={act} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } }}>
+        <rect x={side === 'L' ? 1 : 277} y={y - 29} width={82} height={54} rx={10} className={'fig-hit' + (sel === k && s ? ' on' : '')} />
+        <text x={x} y={y - 14} textAnchor={anchor} className="fig-name">{s?.label ?? SPOT_LBL[k]}</text>
+        <text x={x} y={y + 4} textAnchor={anchor} className={s ? 'fig-val' : 'fig-name'}>{s ? num(s.cur) + ' ' + s.unit : 'brak'}</text>
+        {s ? s.pts.length >= 2 && <text x={x} y={y + 20} textAnchor={anchor} className={'fig-delta tone-' + t}>{arrow(s.delta)} {signed(s.delta)}</text>
+          : <text x={x} y={y + 20} textAnchor={anchor} className="fig-delta tone-good">+ dodaj</text>}
       </g>
     );
   };
-  const top = ['waga', 'bf'].filter((k) => by[k]);
   return (
-    <svg viewBox="0 0 360 400" className="body-fig" role="img" aria-label="Sylwetka z pomiarami">
+    <svg viewBox="0 0 360 400" className="body-fig" role="group" aria-label="Sylwetka z pomiarami">
       <image href={figUrl} x="84.5" y="10" width="191" height="380" preserveAspectRatio="xMidYMid meet" />
-      {spots.filter(([k]) => by[k]).map(([k, y, x, side]) => {
+      {SPOTS.map(([k, y, x, side]) => {
         const lx = side === 'L' ? 88 : 272;
         return (
           <g key={k}>
             <line x1={x} y1={y} x2={lx} y2={y} className="fig-lead" />
-            <circle cx={x} cy={y} r="4.5" className={'fig-dot tone-' + tone(k, by[k].delta)} />
+            <circle cx={x} cy={y} r={sel === k ? 5.5 : 4.5} className={'fig-dot tone-' + (by[k] ? (sel === k ? 'good' : tone(k, by[k].delta, goal)) : 'flat')} />
           </g>
         );
       })}
-      {spots.filter(([k]) => by[k]).map(([k, y, , side]) => lbl(k, y, side))}
-      {top.map((k, i) => {
-        const s = by[k];
-        const x = i === 0 ? 8 : 352, anchor = i === 0 ? 'start' : 'end';
-        return (
-          <g key={k}>
-            <text x={x} y={20} textAnchor={anchor} className="fig-name">{SHORT[k] ?? s.label}</text>
-            <text x={x} y={44} textAnchor={anchor} className="fig-big">{num(s.cur)}<tspan className="fig-unit"> {s.unit}</tspan></text>
-            {s.pts.length >= 2 && <text x={x} y={62} textAnchor={anchor} className={'fig-delta tone-' + tone(k, s.delta)}>{arrow(s.delta)} {signed(s.delta)} {s.unit}</text>}
-          </g>
-        );
-      })}
+      {SPOTS.map(([k, y, , side]) => lbl(k, y, side))}
     </svg>
   );
 }
 
-// ---------- wykresy ----------
+// ---------- historia ----------
 
-function MiniLine({ pts, tone: t }: { pts: { d: string; v: number }[]; tone: string }) {
-  if (pts.length < 2) return null;
-  const W = 64, H = 22;
-  const vs = pts.map((p) => p.v), mn = Math.min(...vs), mx = Math.max(...vs);
-  const t0 = toDate(pts[0].d).getTime(), t1 = toDate(pts[pts.length - 1].d).getTime();
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + (((toDate(p.d).getTime() - t0) / Math.max(1, t1 - t0)) * (W - 4) + 2).toFixed(1) + ' ' + (H - 2 - (mx > mn ? (p.v - mn) / (mx - mn) : 0.5) * (H - 4)).toFixed(1)).join(' ');
-  return <svg viewBox={`0 0 ${W} ${H}`} className={'mini-line tone-' + t} aria-hidden="true"><path d={d} /></svg>;
-}
-
-// ---------- tabela historii ----------
-
-function History({ meas, keys }: { meas: Measurement[]; keys: [string, string, string][] }) {
+/** Historia pomiarów jako lista: waga ze zmianą, pod spodem obwody i notatka. Dotknięcie otwiera pomiar do poprawienia. */
+function History({ meas, keys, goal }: { meas: Measurement[]; keys: [string, string, string][]; goal: WeightGoal }) {
   const [all, setAll] = useState(false);
   const rows = meas.slice().reverse();
-  const shown = all ? rows : rows.slice(0, 15);
+  const shown = all ? rows : rows.slice(0, 6);
   const prevOf = (i: number, k: string) => { for (let j = i + 1; j < rows.length; j++) if (rows[j].values[k] != null) return rows[j].values[k]; return null; };
   return (
-    <div className="col gap-s">
-      <h3 className="h-sec">Historia pomiarów</h3>
-      <div className="card hist-wrap">
-        <table className="hist">
-          <thead><tr><th>Data</th>{keys.map(([k, l, u]) => <th key={k}>{SHORT[k] ?? l}<span className="muted"> {u}</span></th>)}<th aria-label="Usuń" /></tr></thead>
-          <tbody>
-            {shown.map((m) => {
-              const i = rows.indexOf(m);
-              return (
-                <tr key={m.id}>
-                  <td className="nowrap"><span className="strong">{fmtD(m.date, true)}</span>{m.note && <span className="hist-note muted" title={m.note}>{m.note}</span>}</td>
-                  {keys.map(([k]) => {
-                    const v = m.values[k], p = prevOf(i, k);
-                    const d = v != null && p != null ? v - p : 0;
-                    return <td key={k} className="num">{v != null ? <>{num(v)}{p != null && Math.abs(d) > 1e-9 && <span className={'hist-d tone-' + tone(k, d)}>{signed(d)}</span>}</> : <span className="muted">·</span>}</td>;
-                  })}
-                  <td><button className="icon-btn sm" aria-label={'Usuń pomiar z ' + fmtD(m.date, true)} onClick={() => { if (window.confirm('Usunąć pomiar z ' + fmtD(m.date, true) + '?')) db.measurements.delete(m.id); }}>×</button></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <div className="col gap-s body-hist">
+      <div className="row between baseline"><h3 className="h-sec">Historia pomiarów</h3><span className="muted small">{rows.length} w tym okresie</span></div>
+      <div className="list card">
+        {shown.map((m) => {
+          const i = rows.indexOf(m);
+          const w = m.values.waga, pw = prevOf(i, 'waga');
+          const dw = w != null && pw != null ? w - pw : 0;
+          const rest = keys.filter(([k]) => k !== 'waga' && m.values[k] != null).map(([k, l, u]) => {
+            const p = prevOf(i, k), d = p != null ? m.values[k] - p : 0;
+            return { k, txt: (SHORT[k] ?? l).toLowerCase() + ' ' + num(m.values[k]) + (u === '%' ? '%' : ''), d };
+          });
+          return (
+            <button className="list-row" key={m.id} onClick={() => nav('measure/' + m.id)} aria-label={'Pomiar z ' + fmtD(m.date, true) + ', popraw lub usuń'}>
+              <span className="hist-date"><span className="strong">{fmtD(m.date)}</span><span className="muted tiny">{toDate(m.date).getFullYear()}</span></span>
+              <span className="col grow">
+                {w != null ? <span><b>{num(w)} kg</b>{Math.abs(dw) > 1e-9 && <span className={'small strong tone-' + tone('waga', dw, goal)}> {signed(dw)}</span>}</span> : <span className="muted">bez wagi</span>}
+                {rest.length > 0 && <span className="muted small">{rest.map((r, n) => <span key={r.k}>{n ? ' · ' : ''}{r.txt}{Math.abs(r.d) > 1e-9 && <span className={'strong tone-' + tone(r.k, r.d, goal)}> ({signed(r.d)})</span>}</span>)}</span>}
+                {m.note && <span className="muted small clamp">„{m.note}”</span>}
+                {w != null && !rest.length && !m.note && <span className="muted small">tylko waga</span>}
+              </span>
+              <span className="muted"><Icon d={ICONS.chevron} size={16} /></span>
+            </button>
+          );
+        })}
       </div>
-      {rows.length > 15 && <button className="btn ghost" onClick={() => setAll(!all)}>{all ? 'Pokaż mniej' : 'Pokaż wszystkie (' + rows.length + ')'}</button>}
+      {rows.length > 6 && <button className="btn ghost" onClick={() => setAll(!all)}>{all ? 'Pokaż mniej' : 'Pokaż wszystkie (' + rows.length + ')'}</button>}
+      <span className="muted small">Dotknij pomiaru, żeby go poprawić albo usunąć. Import z CSV i cofanie importów są w zakładce Więcej.</span>
     </div>
   );
 }

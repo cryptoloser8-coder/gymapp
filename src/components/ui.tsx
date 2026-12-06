@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { back } from '../router';
 
 export const ICONS = {
@@ -16,12 +16,17 @@ export const ICONS = {
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
   edit: 'M4 20h4L19 9l-4-4L4 16v4z',
-  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  moreV: 'M12 5h.01M12 12h.01M12 19h.01',
+  close: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'
 };
 
-export function Icon({ d, size = 22 }: { d: string; size?: number }) {
+export function Icon({ d, size = 22, w = 2 }: { d: string; size?: number; w?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
   );
 }
@@ -131,5 +136,35 @@ export function NumChoice({ label, values, value, onChange, fmt, unit, allowZero
         </span>
       </div>
     </div>
+  );
+}
+
+export interface MenuItem { label: string; onClick: () => void; danger?: boolean; disabled?: boolean }
+/** Przycisk z rozwijanym menu (np. „⋯”). Zamyka się po wyborze albo dotknięciu obok. */
+export function Menu({ label, items, children, vertical, small, btnClass }: { label: string; items: (MenuItem | false | null | undefined)[]; children?: ReactNode; vertical?: boolean; small?: boolean; btnClass?: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const on = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', on);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', on); document.removeEventListener('keydown', key); };
+  }, [open]);
+  const list = items.filter(Boolean) as MenuItem[];
+  return (
+    <span className="menu" ref={ref}>
+      <button className={btnClass ?? 'icon-btn' + (small ? ' sm' : '')} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {children ?? <Icon d={vertical ? ICONS.moreV : ICONS.more} w={3} size={small ? 18 : 22} />}
+      </button>
+      {open && (
+        <span className="menu-pop" role="menu">
+          {list.map((it) => (
+            <button key={it.label} role="menuitem" disabled={it.disabled} className={'menu-item' + (it.danger ? ' danger' : '')} onClick={() => { setOpen(false); it.onClick(); }}>{it.label}</button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
