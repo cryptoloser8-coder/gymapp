@@ -1,4 +1,4 @@
-import { db, type Cycle, type Freq, type PlanItem, type ProgMode, type SetUnit, type Workout, type WorkoutSet } from './db';
+import { db, type Cycle, type CycleGoals, type Freq, type PlanItem, type ProgMode, type SetUnit, type Workout, type WorkoutSet } from './db';
 import { sessionsFor, target, todayStr } from './logic';
 import { selectCycle } from './data';
 import { nav } from './router';
@@ -92,7 +92,7 @@ export async function savePlan(planId: number | null, cycleId: number, name: str
  * Opcjonalnie kopiuje treningi z innego cyklu: ciężar startowy = obecny ciężar na dziś,
  * więc progresja jedzie dalej, a postęp nowego cyklu liczy się od zera.
  */
-export async function createCycle(opts: { name: string; startDate?: string; perWeek?: number; copyFrom?: number | null; note?: string }) {
+export async function createCycle(opts: { name: string; startDate?: string; perWeek?: number; copyFrom?: number | null; note?: string; goals?: CycleGoals }) {
   const startDate = opts.startDate ?? todayStr();
   const [cycles, plans, items, sets, workouts] = await Promise.all([
     db.cycles.toArray(), db.plans.toArray(), db.planItems.toArray(), db.sets.toArray(), db.workouts.toArray()
@@ -102,7 +102,7 @@ export async function createCycle(opts: { name: string; startDate?: string; perW
   const yStr = y.toISOString().slice(0, 10);
   const id = await db.transaction('rw', db.cycles, db.plans, db.planItems, async () => {
     for (const c of cycles) if (!c.endDate && c.startDate <= startDate) await db.cycles.update(c.id, { endDate: c.startDate < startDate ? yStr : startDate });
-    const cid = (await db.cycles.add({ name: opts.name, perWeek: opts.perWeek, startDate, endDate: null, ...(opts.note ? { note: opts.note } : {}) } as Cycle)) as number;
+    const cid = (await db.cycles.add({ name: opts.name, perWeek: opts.perWeek, startDate, endDate: null, ...(opts.note ? { note: opts.note } : {}), ...(opts.goals ? { goals: opts.goals } : {}) } as Cycle)) as number;
     if (opts.copyFrom != null) {
       for (const p of plans.filter((x) => x.cycleId === opts.copyFrom && !x.archived)) {
         const pid = (await db.plans.add({ cycleId: cid, name: p.name, createdAt: new Date().toISOString() } as never)) as number;

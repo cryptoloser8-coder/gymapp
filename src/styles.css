@@ -332,3 +332,9 @@ select.input option, select.input optgroup { background: var(--card); color: var
 .edit-set .stepper button { width: 36px; }
 .edit-cel { grid-column: 1 / -1; text-align: right; }
 .past-link { align-self: flex-start; margin-top: 10px; }
+
+/* cele cyklu */
+.goal-row { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; padding: 6px 0; min-width: 0; }
+.goal-bar { display: block; height: 6px; border-radius: 3px; background: #2E3238; overflow: hidden; }
+.goal-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.goal-edit { padding: 12px; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; }

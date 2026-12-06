@@ -75,6 +75,20 @@ export interface Cycle {
   note?: string;
   imp?: string; // id importu (cykl ze starych zapisków)
   planId?: number | null; // pole z wersji 1, nieużywane
+  goals?: CycleGoals; // cel cyklu (wszystko opcjonalne)
+}
+
+/** Wynik: ciężar × powtórzenia (przy ćwiczeniach na czas: sekundy). */
+export interface Lift { weight: number; reps: number }
+/** Cel siłowy w cyklu. Start bez wpisu = liczony z historii (najlepszy wynik sprzed cyklu), więc nic się nie dubluje. */
+export interface LiftGoal { exerciseId: number; target: Lift; start?: Lift }
+/**
+ * Cel cyklu. Waga startowa bez wpisu = ostatni pomiar sprzed startu cyklu (z historii pomiarów),
+ * a obecna = ostatni pomiar w cyklu. Wpisane tu wartości startowe NIE trafiają do historii pomiarów ani rekordów.
+ */
+export interface CycleGoals {
+  weight?: { dir?: WeightGoal; start?: number; target?: number };
+  lifts?: LiftGoal[];
 }
 
 /** Wykonany (lub trwający) trening. */
@@ -132,7 +146,7 @@ export type WeightGoal = 'cut' | 'bulk' | 'keep';
 export interface Settings {
   id: number;
   restSec?: number; // domyślna przerwa dla nowych ćwiczeń
-  weightGoal?: WeightGoal;
+  weightGoal?: WeightGoal; // tylko wersja 6: od wersji 7 cel wagi jest w cyklu
 }
 export const SETTINGS_ID = 1;
 
@@ -287,5 +301,18 @@ export async function loadSamplePlans() {
     return cycleId;
   });
 }
+
+// Wersja 7: cel wagi przeniesiony z ustawień do cyklu (trwające cykle dostają kierunek z ustawień).
+db.version(7).stores({}).upgrade(async (tx) => {
+  const st = await tx.table('settings').get(SETTINGS_ID);
+  const dir = st?.weightGoal as WeightGoal | undefined;
+  if (!dir) return;
+  await tx.table('cycles').toCollection().modify((c: Cycle) => {
+    if (c.endDate) return;
+    if (c.goals?.weight?.dir) return;
+    c.goals = { ...(c.goals ?? {}), weight: { ...(c.goals?.weight ?? {}), dir } };
+  });
+  await tx.table('settings').update(SETTINGS_ID, { weightGoal: undefined });
+});
 
 export const ALL_TABLES = ['exercises', 'equipment', 'plans', 'planItems', 'cycles', 'workouts', 'sets', 'measurements', 'prs', 'settings'] as const;

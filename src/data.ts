@@ -26,7 +26,7 @@ export function useData(): AllData | undefined {
       db.workouts.toArray(), db.sets.toArray(), db.measurements.orderBy('date').toArray(), db.equipment.toArray(), db.prs.toArray(),
       db.settings.get(SETTINGS_ID)
     ]);
-    const settings: Settings = { id: SETTINGS_ID, weightGoal: 'cut', ...(st ?? {}) };
+    const settings: Settings = { id: SETTINGS_ID, ...(st ?? {}) };
     // domyślna przerwa jest potrzebna też poza Reactem (nowe ćwiczenie, import)
     if (settings.restSec) localStorage.setItem('rest-default', String(settings.restSec));
     const equipment = [...new Set([...EQUIPMENT, ...eq.map((x) => x.name), ...exercises.map((e) => e.equipment)])];
