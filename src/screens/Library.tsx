@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { deleteExercise, mergeExercise } from '../actions';
 import type { AllData } from '../data';
 import { db, MUSCLES, type Exercise } from '../db';
 import { abbr, exMeta, fmtAmt, fmtW, isBw, musclesOf, rankPlanItems, sessionsFor, target } from '../logic';
@@ -126,7 +127,45 @@ export function NewExercise({ data, initialName = '', exercise, onDone }: { data
         </div>
       </div>
       <p className="note">Biblioteka trzyma tylko opis ćwiczenia. Serie, ciężar startowy i progresję ustawiasz osobno w każdym planie, do którego je dodasz.</p>
+      {exercise && <RemoveExercise data={data} exercise={exercise} />}
       <div className="sticky-foot"><button className="btn primary block" disabled={!name.trim() || !muscles.length} onClick={save}>{exercise ? 'Zapisz zmiany' : 'Zapisz ćwiczenie'}</button></div>
+    </div>
+  );
+}
+
+/** Usuń nieużywane ćwiczenie albo scal je z innym (historia, plany i rekordy przechodzą na wybrane). */
+function RemoveExercise({ data, exercise }: { data: AllData; exercise: Exercise }) {
+  const [target, setTarget] = useState<number | ''>('');
+  const items = data.planItems.filter((i) => i.exerciseId === exercise.id).length;
+  const sets = data.sets.filter((s) => s.exerciseId === exercise.id).length;
+  const prs = data.prs.filter((p) => p.exerciseId === exercise.id).length;
+  const used = items + sets + prs > 0;
+  const others = data.exercises.filter((e) => e.id !== exercise.id).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  const tgt = data.exercises.find((e) => e.id === target);
+  return (
+    <div className="card pad col gap-s">
+      <span className="strong">Usuń albo scal</span>
+      <span className="muted small">{used ? 'Użyte: ' + [items ? items + ' w planach' : '', sets ? sets + ' serii' : '', prs ? prs + ' wyników wpisanych' : ''].filter(Boolean).join(', ') + '.' : 'Nieużywane: możesz je po prostu usunąć.'}</span>
+      <label className="field">
+        <span className="label">Scal z (np. duplikat po imporcie)</span>
+        <select className="input" value={target} onChange={(e) => setTarget(e.target.value ? Number(e.target.value) : '')}>
+          <option value="">Wybierz ćwiczenie…</option>
+          {others.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </select>
+      </label>
+      {tgt && <span className="note">Plany, serie i rekordy „{exercise.name}” przejdą na „{tgt.name}”, a „{exercise.name}” zniknie z biblioteki.</span>}
+      <div className="row gap wrap">
+        <button className="btn sm" disabled={!tgt} onClick={async () => {
+          if (!tgt || !window.confirm('Scalić „' + exercise.name + '” z „' + tgt.name + '”? Tego nie da się cofnąć.')) return;
+          await mergeExercise(exercise.id, tgt.id);
+          nav('exercise/' + tgt.id);
+        }}>Scal</button>
+        <button className="btn ghost danger sm" disabled={used} onClick={async () => {
+          if (!window.confirm('Usunąć „' + exercise.name + '” z biblioteki?')) return;
+          if (await deleteExercise(exercise.id)) nav('library');
+        }}>Usuń ćwiczenie</button>
+      </div>
+      {used && <span className="muted small">Użytego ćwiczenia nie usuniesz, żeby nie zgubić historii. Możesz je scalić z innym.</span>}
     </div>
   );
 }

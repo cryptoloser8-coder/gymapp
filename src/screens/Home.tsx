@@ -125,6 +125,7 @@ export default function Home({ data }: { data: AllData }) {
             );
           })}
         </div>
+        {cPlans.length > 0 && <button className="link small past-link" onClick={() => nav('past/' + cycle.id)}>+ Dopisz trening z przeszłości</button>}
       </section>
 
       {cDone.length > 0 && (

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
-import { exMeta, fmtAmt, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, rankPlanItems, ruleTxt, sessionsFor, target, toDate, todayStr, FREQ_TXT } from '../logic';
+import { exerciseSessions, exMeta, fmtAmt, resultTxt, pluralWorkouts, fmtD, fmtW, isBw, nextStepTxt, nextTarget, num, rankPlanItems, ruleTxt, sessionsFor, target, toDate, todayStr, FREQ_TXT } from '../logic';
 import { nav } from '../router';
 import { Chip, Icon, ICONS, TopBar } from '../components/ui';
 import TimeChart, { type ChartPoint } from '../components/Chart';
@@ -17,14 +17,14 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, initialItem, 
   if (!e) return <div className="empty">Nie znaleziono ćwiczenia.</div>;
   const bw = isBw(e);
 
+  const all = exerciseSessions(exerciseId, data.sets, data.wMap);
   if (!pi) {
-    // ćwiczenie bez planu: pokaż tylko historię z poprzednich planów (jeśli była)
-    const done = data.sets.filter((s) => s.exerciseId === exerciseId && s.done);
+    // ćwiczenie bez planu (np. usunięte z planu): historia ze wszystkich treningów zostaje
     return (
       <div className="col gap">
-        <p className="note">To ćwiczenie nie jest jeszcze w żadnym planie. Dodaj je do treningu, a ustawisz tam ciężar startowy i progresję.</p>
-        {done.length > 0 && <p className="muted small">W historii: {done.length} serii.</p>}
-        <button className="btn ghost" onClick={() => nav('editor/new')}>Nowy trening z tym ćwiczeniem</button>
+        <p className="note">To ćwiczenie nie jest teraz w żadnym planie. Dodaj je do treningu, a ustawisz tam ciężar startowy i progresję.</p>
+        <button className="btn ghost" onClick={() => nav('editor/new')}>Nowy trening</button>
+        <ExHistory data={data} sessions={all} bw={bw} timed={all.some((x) => x.timed)} compact={compact} />
       </div>
     );
   }
@@ -43,7 +43,6 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, initialItem, 
   const today = todayStr();
   const lastDay = sessions.length ? sessions[sessions.length - 1].date.slice(0, 10) : '';
   const chartExtra = { d: lastDay >= today ? lastDay : today, v: byReps ? tgt.reps : cur, label: 'Cel na dziś', tip: tipOf(cur, tgt.reps) };
-  const hist = sessions.slice().reverse();
   const n = sessions.length;
   const weeks = n ? Math.max(1, Math.round((Date.now() - toDate(sessions[0].date).getTime()) / (7 * 864e5))) : 0;
 
@@ -86,26 +85,51 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, initialItem, 
         <span className="muted small">Start: {fmtW(pi.baseWeight, bw)} · {ruleTxt(pi)}</span>
         {pi.note && <span className="small">Notatka: {pi.note}</span>}
       </div>
-      <div className="col gap-s">
+      <ExHistory data={data} sessions={all} bw={bw} timed={u === 'time'} compact={compact} currentItem={pi.id} />
+    </div>
+  );
+}
+
+/** Historia ćwiczenia ze wszystkich planów i cykli; przy wpisach z innego planu widać, skąd są. */
+function ExHistory({ data, sessions, bw, timed, compact, currentItem }: { data: AllData; sessions: ReturnType<typeof exerciseSessions>; bw: boolean; timed: boolean; compact?: boolean; currentItem?: number }) {
+  const [onlyThis, setOnlyThis] = useState(false);
+  const many = currentItem != null && sessions.some((s) => s.planItemId !== currentItem);
+  const list = (onlyThis && currentItem != null ? sessions.filter((s) => s.planItemId === currentItem) : sessions).slice().reverse();
+  const A = (n: number) => fmtAmt(n, timed ? 'time' : 'reps');
+  const where = (h: (typeof sessions)[number]) => {
+    const p = data.plans.find((x) => x.id === h.planId);
+    const c = data.cycles.find((x) => x.id === p?.cycleId);
+    return (p?.name ?? 'Trening') + (c ? ' · ' + c.name : '') + (data.planItems.some((i) => i.id === h.planItemId) ? '' : ' · usunięte z planu');
+  };
+  return (
+    <div className="col gap-s">
+      <div className="row between wrap gap-s">
         <h3 className="h-sec">Historia</h3>
-        <div className="list card">
-          {hist.slice(0, compact ? 5 : 30).map((h, i) => {
-            const prev = hist[i + 1];
-            const diff = prev ? h.weight - prev.weight : null;
-            const rdiff = prev ? h.reps - prev.reps : 0;
-            const note = resultTxt(h.result);
-            const up = (diff ?? 0) > 0 || (diff === 0 && rdiff > 0);
-            return (
-              <div className="hist-row" key={h.workoutId}>
-                <span className="muted">{fmtD(h.date, true)}</span>
-                <span className="strong">{h.setsDone}/{h.setsTotal} × {A(h.reps)}{h.weight || !(bw || u === 'time') ? ' @ ' + fmtW(h.weight, bw || u === 'time') : ''}</span>
-                <span className={'small strong right ' + (up ? 'accent' : 'muted')}>{diff === null ? 'start' : diff > 0 ? '+' + num(diff) + ' kg' : diff < 0 ? num(diff) + ' kg' : rdiff > 0 ? '+' + rdiff + (u === 'time' ? ' s' : ' powt.') : rdiff < 0 ? rdiff + (u === 'time' ? ' s' : ' powt.') : 'bez zmian'}</span>
-                {note && <span className={'small hist-note ' + (h.result?.full === false || h.result?.feel === 'fail' ? 'warn' : 'muted')}>{note}</span>}
-              </div>
-            );
-          })}
-          {!hist.length && <div className="empty">Brak historii. Pierwszy trening zapisze się tutaj.</div>}
-        </div>
+        {many && (
+          <div className="chips">
+            <Chip active={!onlyThis} onClick={() => setOnlyThis(false)}>Wszystkie plany</Chip>
+            <Chip active={onlyThis} onClick={() => setOnlyThis(true)}>Ten plan</Chip>
+          </div>
+        )}
+      </div>
+      <div className="list card">
+        {list.slice(0, compact ? 5 : 40).map((h, i) => {
+          const prev = list[i + 1];
+          const diff = prev ? h.weight - prev.weight : null;
+          const rdiff = prev ? h.reps - prev.reps : 0;
+          const note = resultTxt(h.result);
+          const up = (diff ?? 0) > 0 || (diff === 0 && rdiff > 0);
+          return (
+            <div className="hist-row" key={h.workoutId}>
+              <span className="muted">{fmtD(h.date, true)}</span>
+              <span className="strong">{h.setsDone}/{h.setsTotal} × {A(h.reps)}{h.weight || !(bw || timed) ? ' @ ' + fmtW(h.weight, bw || timed) : ''}</span>
+              <span className={'small strong right ' + (up ? 'accent' : 'muted')}>{diff === null ? 'start' : diff > 0 ? '+' + num(diff) + ' kg' : diff < 0 ? num(diff) + ' kg' : rdiff > 0 ? '+' + rdiff + (timed ? ' s' : ' powt.') : rdiff < 0 ? rdiff + (timed ? ' s' : ' powt.') : 'bez zmian'}</span>
+              {(h.planItemId !== currentItem) && <span className="small hist-note muted">{where(h)}</span>}
+              {note && <span className={'small hist-note ' + (h.result?.full === false || h.result?.feel === 'fail' ? 'warn' : 'muted')}>{note}</span>}
+            </div>
+          );
+        })}
+        {!list.length && <div className="empty">Brak historii. Pierwszy trening zapisze się tutaj.</div>}
       </div>
     </div>
   );

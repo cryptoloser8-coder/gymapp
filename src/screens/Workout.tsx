@@ -23,7 +23,10 @@ export default function WorkoutView({ data, workoutId }: { data: AllData; workou
   return (
     <div className="page">
       <TopBar title={w.name} sub={fmtDay(w.startedAt) + ' · ' + duration(w.startedAt, w.endedAt) + ' min'} backTo=""
-        right={<button className="icon-btn" aria-label="Usuń trening" onClick={del}><Icon d={ICONS.trash} /></button>} />
+        right={<span className="row gap-s">
+          <button className="icon-btn" aria-label="Edytuj trening" onClick={() => nav('workout/' + w.id + '/edit')}><Icon d={ICONS.edit} /></button>
+          <button className="icon-btn" aria-label="Usuń trening" onClick={del}><Icon d={ICONS.trash} /></button>
+        </span>} />
       <div className="stat-grid">
         <div className="stat"><span className="muted small">Serie</span><span className="strong">{sets.filter((s) => s.done).length}/{sets.length}</span></div>
         <div className="stat"><span className="muted small">Objętość</span><span className="strong">{num(Math.round(vol))} kg</span></div>

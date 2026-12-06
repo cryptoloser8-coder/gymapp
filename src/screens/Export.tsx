@@ -4,8 +4,7 @@ import { ALL_TABLES, db } from '../db';
 import {
   activeCycle, fmtD, fmtLongY, fmtW, isBw, measInScope, measureKeys, num, effortsFor, epley, fmtAmt, fmtSec, pluralSets, recordsOf, resolveScope, resultTxt, ruleTxt, sessionsFor, strengthProgress, target, type Scope
 } from '../logic';
-import { DEFAULT_REST_KEY, defaultRest } from '../timer';
-import { Chip, TopBar } from '../components/ui';
+import { TopBar } from '../components/ui';
 import { nav } from '../router';
 
 /** Tekst dla AI: plany, progres (całość + aktywny cykl) i pomiary. */
@@ -15,6 +14,7 @@ export function aiSummary(data: AllData) {
   const cyc = ac0 ? [ac0] : [];
   L.push('## Treningi w cyklu' + (ac0 ? ' „' + ac0.name + '” (od ' + fmtD(ac0.startDate, true) + (ac0.perWeek ? ', ' + ac0.perWeek + '× w tygodniu' : '') + ')' : '') + ': ciężar na dziś i progresja');
   if (ac0?.note) L.push('Notatka do cyklu: ' + ac0.note);
+  L.push('Cel wagi: ' + ({ cut: 'redukcja', bulk: 'masa', keep: 'utrzymanie' } as const)[data.settings.weightGoal ?? 'cut']);
   data.plans.filter((p) => !p.archived && cyc.some((c) => c.id === p.cycleId)).forEach((p) => {
     L.push('### ' + p.name);
     data.planItems.filter((i) => i.planId === p.id).forEach((i) => {
@@ -94,7 +94,6 @@ const csv = (rows: unknown[][]) => '﻿' + rows.map((r) => r.map(csvCell).join('
 export default function Export({ data }: { data: AllData }) {
   const text = aiSummary(data);
   const [copied, setCopied] = useState(false);
-  const [rest, setRest] = useState(defaultRest());
   const [msg, setMsg] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const stamp = new Date().toISOString().slice(0, 10);
@@ -104,24 +103,32 @@ export default function Export({ data }: { data: AllData }) {
     for (const t of ALL_TABLES) out[t] = await db.table(t).toArray();
     download('silownia-' + stamp + '.json', JSON.stringify(out, null, 2), 'application/json');
   };
-  const exportCsv = () => {
+  /** CSV pobierane pojedynczo (telefon zwykle przepuszcza tylko jedno pobieranie naraz). */
+  const csvSets = () => {
     const rows: unknown[][] = [['data', 'cykl', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia_lub_sekundy', 'cel', 'jednostka', 'zrobiona', 'wynik_ćwiczenia', 'notatka_ćwiczenia', 'notatka_treningu']];
-    data.sets.forEach((s) => {
-      const w = data.wMap.get(s.workoutId);
-      if (!w?.endedAt) return;
+    const sorted = data.sets.filter((s) => data.wMap.get(s.workoutId)?.endedAt)
+      .sort((a, b) => data.wMap.get(a.workoutId)!.startedAt.localeCompare(data.wMap.get(b.workoutId)!.startedAt) || a.workoutId - b.workoutId || a.planItemId - b.planItemId || a.idx - b.idx);
+    sorted.forEach((s) => {
+      const w = data.wMap.get(s.workoutId)!;
       rows.push([w.startedAt.slice(0, 10), data.cycles.find((c) => c.id === w.cycleId)?.name ?? '', w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.unit === 'time' ? 's' : 'powt', s.done ? 'tak' : 'nie', s.idx === 0 ? resultTxt(w.exResults?.[s.planItemId], false) : '', s.idx === 0 ? w.exResults?.[s.planItemId]?.note ?? '' : '', s.idx === 0 ? w.note ?? '' : '']);
     });
     download('silownia-serie-' + stamp + '.csv', csv(rows), 'text/csv');
+  };
+  const csvMeas = () => {
     const keys = measureKeys(data.measurements);
-    const prRows: unknown[][] = [['data', 'ćwiczenie', 'ciężar_kg', 'powtórzenia_lub_sekundy', 'jednostka', 'szac_1RM_kg', 'notatka']];
-    data.prs.forEach((p) => prRows.push([p.date, data.exMap.get(p.exerciseId)?.name, num(p.weight), p.reps, p.unit === 'time' ? 's' : 'powt', p.unit === 'time' ? '' : num(Math.round(epley(p.weight, p.reps) * 10) / 10), p.note ?? '']));
-    if (data.prs.length) setTimeout(() => download('silownia-rekordy-' + stamp + '.csv', csv(prRows), 'text/csv'), 1200);
-    const exRows: unknown[][] = [['nazwa', 'partie', 'sprzęt']];
-    data.exercises.forEach((e) => exRows.push([e.name, (e.muscles ?? [e.muscle]).join(', '), e.equipment]));
-    setTimeout(() => download('silownia-cwiczenia-' + stamp + '.csv', csv(exRows), 'text/csv'), 800);
     const m: unknown[][] = [['data', ...keys.map(([, l, u]) => l + ' (' + u + ')'), 'notatka']];
     data.measurements.forEach((x) => m.push([x.date, ...keys.map(([k]) => (x.values[k] != null ? num(x.values[k]) : '')), x.note ?? '']));
-    setTimeout(() => download('silownia-pomiary-' + stamp + '.csv', csv(m), 'text/csv'), 400);
+    download('silownia-pomiary-' + stamp + '.csv', csv(m), 'text/csv');
+  };
+  const csvPrs = () => {
+    const prRows: unknown[][] = [['data', 'ćwiczenie', 'ciężar_kg', 'powtórzenia_lub_sekundy', 'jednostka', 'szac_1RM_kg', 'notatka']];
+    data.prs.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach((p) => prRows.push([p.date, data.exMap.get(p.exerciseId)?.name, num(p.weight), p.reps, p.unit === 'time' ? 's' : 'powt', p.unit === 'time' ? '' : num(Math.round(epley(p.weight, p.reps) * 10) / 10), p.note ?? '']));
+    download('silownia-rekordy-' + stamp + '.csv', csv(prRows), 'text/csv');
+  };
+  const csvEx = () => {
+    const exRows: unknown[][] = [['nazwa', 'partie', 'sprzęt', 'na_czas']];
+    data.exercises.forEach((e) => exRows.push([e.name, (e.muscles ?? [e.muscle]).join(', '), e.equipment, e.timed ? 'tak' : '']));
+    download('silownia-cwiczenia-' + stamp + '.csv', csv(exRows), 'text/csv');
   };
   const importJson = async (f: File) => {
     try {
@@ -147,9 +154,16 @@ export default function Export({ data }: { data: AllData }) {
 
       <section className="col gap-s">
         <h2 className="h-sec">Pobierz dane</h2>
-        <div className="two">
-          <button className="card pad col tile" onClick={exportJson}><span className="strong">JSON</span><span className="muted small">Wszystko w jednym pliku (kopia zapasowa)</span></button>
-          <button className="card pad col tile" onClick={exportCsv}><span className="strong">CSV</span><span className="muted small">Serie i pomiary (Excel)</span></button>
+        <button className="card pad col tile" onClick={exportJson}><span className="strong">JSON</span><span className="muted small">Wszystko w jednym pliku (kopia zapasowa)</span></button>
+        <div className="card pad col gap-s">
+          <span className="strong">CSV (Excel)</span>
+          <span className="muted small">Każdy plik pobierasz osobno.</span>
+          <div className="two">
+            <button className="btn" onClick={csvSets}>Serie z treningów</button>
+            <button className="btn" onClick={csvMeas} disabled={!data.measurements.length}>Pomiary ciała</button>
+            <button className="btn" onClick={csvPrs} disabled={!data.prs.length}>Rekordy wpisane</button>
+            <button className="btn" onClick={csvEx}>Ćwiczenia</button>
+          </div>
         </div>
         <button className="btn ghost" onClick={() => fileRef.current?.click()}>Wczytaj kopię JSON</button>
         <button className="card pad col tile" onClick={() => nav('import')}><span className="strong">Import starych zapisków (CSV)</span><span className="muted small">Pomiary ciała i progresja ciężarów z przypisaniem do Twoich ćwiczeń</span></button>
@@ -162,14 +176,7 @@ export default function Export({ data }: { data: AllData }) {
         <span className="muted small">Następny krok: serwer MCP, przez który agent (np. Claude) będzie czytał Twoje treningi i pomiary, a za Twoją zgodą zmieniał plan i progresję. Synchronizacja z Supabase jest już podstawą, do której agent się podłączy. Na razie użyj tekstu powyżej albo pliku JSON.</span>
       </section>
 
-      <section className="card pad col gap">
-        <span className="strong">Ustawienia</span>
-        <div className="field">
-          <span className="label">Domyślna przerwa dla nowych ćwiczeń</span>
-          <div className="chips wrap">{[60, 90, 120, 180].map((v) => <Chip key={v} active={rest === v} onClick={() => { localStorage.setItem(DEFAULT_REST_KEY, String(v)); setRest(v); }}>{v} s</Chip>)}</div>
-        </div>
-        <span className="muted small">Dane są zapisane w tej przeglądarce, a po zalogowaniu także w Twojej chmurze Supabase. Kopia JSON i tak się przyda.</span>
-      </section>
+      <p className="note">Dane są zapisane w tej przeglądarce, a po zalogowaniu także w Twojej chmurze Supabase. Kopia JSON i tak się przyda. Domyślną przerwę i cel wagi ustawisz w <button className="link" onClick={() => nav('account')}>Ustawieniach</button>.</p>
     </div>
   );
 }
