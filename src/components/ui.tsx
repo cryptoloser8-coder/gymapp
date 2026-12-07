@@ -6,6 +6,7 @@ export const ICONS = {
   live: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   lib: 'M4 6h16M4 12h16M4 18h10',
   stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  report: 'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6',
   back: 'M15 18l-6-6 6-6',
   plus: 'M12 5v14M5 12h14',
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',

@@ -76,6 +76,7 @@ export function NewExercise({ data, initialName = '', exercise, onDone }: { data
   const [newEq, setNewEq] = useState('');
   const [newMuscle, setNewMuscle] = useState('');
   const [timed, setTimed] = useState(!!exercise?.timed);
+  const [main, setMain] = useState(!!exercise?.main);
   const allMuscles = [...new Set([...MUSCLES, ...data.exercises.flatMap((e) => musclesOf(e)), ...muscles])];
   const toggleMuscle = (m: string) => setMuscles(muscles.includes(m) ? muscles.filter((x) => x !== m) : [...muscles, m]);
   const addEq = async () => {
@@ -87,7 +88,7 @@ export function NewExercise({ data, initialName = '', exercise, onDone }: { data
   };
   const save = async () => {
     if (!name.trim() || !muscles.length) return;
-    const row = { name: name.trim(), muscle: muscles[0], muscles, equipment: eq, timed };
+    const row = { name: name.trim(), muscle: muscles[0], muscles, equipment: eq, timed, main };
     if (exercise) {
       await db.exercises.update(exercise.id, row);
       onDone({ ...exercise, ...row });
@@ -126,6 +127,10 @@ export function NewExercise({ data, initialName = '', exercise, onDone }: { data
           <Chip active={timed} onClick={() => setTimed(true)}>Czasem (np. deska)</Chip>
         </div>
       </div>
+      <label className="check">
+        <input type="checkbox" checked={main} onChange={(e) => setMain(e.target.checked)} />
+        <span className="col"><span className="strong">★ Główny bój</span><span className="muted small">Pokazywany na górze Postępów z rekordem ×1 i wyróżniony w raportach.</span></span>
+      </label>
       <p className="note">Biblioteka trzyma tylko opis ćwiczenia. Serie, ciężar startowy i progresję ustawiasz osobno w każdym planie, do którego je dodasz.</p>
       {exercise && <RemoveExercise data={data} exercise={exercise} />}
       <div className="sticky-foot"><button className="btn primary block" disabled={!name.trim() || !muscles.length} onClick={save}>{exercise ? 'Zapisz zmiany' : 'Zapisz ćwiczenie'}</button></div>

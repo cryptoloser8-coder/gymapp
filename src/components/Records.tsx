@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import type { AllData } from '../data';
 import { db, type PR, type SetUnit } from '../db';
-import { effortsFor, epley, fmtD, fmtSec, fmtW, isBw, num, parseNum, recordsOf, todayStr, type Effort } from '../logic';
+import { effortsFor, epley, fmtD, fmtEffort, fmtSec, fmtW, isBw, num, oneRepBest, parseNum, recordsOf, seriesBest, todayStr, type Effort } from '../logic';
 import { Chip } from './ui';
 import TimeChart, { type ChartPoint } from './Chart';
 
 const src = (e: Effort) => (e.source === 'manual' ? 'wpisane' : 'trening');
 
-/** Rekordy ćwiczenia: szacowany 1RM, nRM, max czas; ręczne wyniki historyczne i wykres siły w czasie. */
+/** Rekordy ćwiczenia: realny rekord ×1 i w serii, a pod nimi szacunki (1RM, nRM); ręczne wyniki historyczne i wykres siły w czasie. */
 export default function Records({ data, exerciseId }: { data: AllData; exerciseId: number }) {
   const e = data.exMap.get(exerciseId);
   const bw = isBw(e);
   const efforts = effortsFor(exerciseId, data.sets, data.wMap, data.prs);
   const r = recordsOf(efforts);
+  const one = oneRepBest(efforts), ser = seriesBest(efforts);
   const manual = data.prs.filter((p) => p.exerciseId === exerciseId).sort((a, b) => b.date.localeCompare(a.date));
   const [adding, setAdding] = useState(false);
   const timedDefault = e?.timed || r.timed || data.planItems.some((p) => p.exerciseId === exerciseId && p.unit === 'time');
@@ -38,14 +39,20 @@ export default function Records({ data, exerciseId }: { data: AllData; exerciseI
       {adding && <PRForm exerciseId={exerciseId} timed={timedDefault} bw={bw} onDone={() => setAdding(false)} />}
       {efforts.length ? (
         <div className="stat-grid">
+          {!timedDefault && (
+            <div className="stat hi-soft"><span className="muted small">Rekord ×1 (faktycznie podniesione)</span><span className="strong">{one ? fmtW(one.weight, bw) : 'brak próby'}</span><span className="muted small">{one ? fmtD(one.date, true) + ' · ' + src(one) : 'Wpisz wynik albo zrób serię na 1 powtórzenie.'}</span></div>
+          )}
+          {!timedDefault && ser && (
+            <div className="stat hi-soft"><span className="muted small">Rekord w serii</span><span className="strong">{fmtEffort(ser, bw)}</span><span className="muted small">{fmtD(ser.date, true)} · {src(ser)}</span></div>
+          )}
           {r.maxTime && (
             <div className="stat hi-soft"><span className="muted small">Najdłuższy czas</span><span className="strong">{fmtSec(r.maxTime.reps)}{r.maxTime.weight ? ' z +' + num(r.maxTime.weight) + ' kg' : ''}</span><span className="muted small">{fmtD(r.maxTime.date, true)} · {src(r.maxTime)}</span></div>
           )}
           {r.e1rm && r.e1rm.weight > 0 && (
-            <div className="stat hi-soft"><span className="muted small">Szacowany 1RM</span><span className="strong">{num(Math.round(r.e1rm.e1rm * 2) / 2)} kg</span><span className="muted small">z {fmtW(r.e1rm.weight, bw)} × {r.e1rm.reps} · {fmtD(r.e1rm.date, true)}</span></div>
+            <div className="stat"><span className="muted small">Szacowany 1RM (przybliżenie)</span><span className="strong">{num(Math.round(r.e1rm.e1rm * 2) / 2)} kg</span><span className="muted small">z {fmtW(r.e1rm.weight, bw)} × {r.e1rm.reps} · {fmtD(r.e1rm.date, true)}</span></div>
           )}
-          {r.rm.filter((x) => x.best && x.best.weight > 0).map((x) => (
-            <div className="stat" key={x.reps}><span className="muted small">{x.reps}RM (najcięższe na {x.reps}+ powt.)</span><span className="strong">{fmtW(x.best!.weight, bw)}</span><span className="muted small">{x.best!.reps} powt. · {fmtD(x.best!.date, true)} · {src(x.best!)}</span></div>
+          {r.rm.filter((x) => x.reps > 1 && x.best && x.best.weight > 0).map((x) => (
+            <div className="stat" key={x.reps}><span className="muted small">Najcięższe na {x.reps}+ powt.</span><span className="strong">{fmtW(x.best!.weight, bw)}</span><span className="muted small">{x.best!.reps} powt. · {fmtD(x.best!.date, true)} · {src(x.best!)}</span></div>
           ))}
           {r.maxReps && (bw || !r.e1rm?.weight) && (
             <div className="stat"><span className="muted small">Najwięcej powtórzeń</span><span className="strong">{r.maxReps.reps} powt.</span><span className="muted small">{fmtW(r.maxReps.weight, bw)} · {fmtD(r.maxReps.date, true)}</span></div>
@@ -76,7 +83,7 @@ export default function Records({ data, exerciseId }: { data: AllData; exerciseI
   );
 }
 
-function PRForm({ exerciseId, timed: t0, bw, onDone }: { exerciseId: number; timed: boolean; bw: boolean; onDone: () => void }) {
+export function PRForm({ exerciseId, timed: t0, bw, onDone }: { exerciseId: number; timed: boolean; bw: boolean; onDone: () => void }) {
   const [unit, setUnit] = useState<SetUnit>(t0 ? 'time' : 'reps');
   const [kind, setKind] = useState<number | 'other'>(1);
   const [weight, setWeight] = useState('');
@@ -102,7 +109,7 @@ function PRForm({ exerciseId, timed: t0, bw, onDone }: { exerciseId: number; tim
         <div className="field">
           <span className="label">Jaki wynik</span>
           <div className="chips wrap">
-            {[1, 3, 5, 8, 10].map((k) => <Chip key={k} active={kind === k} onClick={() => setKind(k)}>{k}RM</Chip>)}
+            {[1, 3, 5, 8, 10].map((k) => <Chip key={k} active={kind === k} onClick={() => setKind(k)}>{k === 1 ? '×1 (rekord)' : 'na ' + k + ' powt.'}</Chip>)}
             <Chip active={kind === 'other'} onClick={() => setKind('other')}>Inna liczba powt.</Chip>
           </div>
         </div>

@@ -17,6 +17,7 @@ import Detail from './screens/Detail';
 import Progress, { parseScope } from './screens/Progress';
 import Measure from './screens/Measure';
 import Export from './screens/Export';
+import Reports from './screens/Reports';
 import WorkoutView from './screens/Workout';
 import Import from './screens/Import';
 import WorkoutEdit, { PastWorkout } from './screens/WorkoutEdit';
@@ -53,8 +54,9 @@ export default function App() {
     case 'cycles': screen = <Cycles key={route.join('/')} data={data} creating={r1 === 'new'} editId={r1 === 'edit' ? Number(r2) : undefined} />; break;
     case 'live': screen = <Live data={data} workoutId={Number(r1)} wide={wide} />; break;
     case 'exercise': screen = <Detail key={r1 + '/' + (r2 ?? '')} data={data} exerciseId={Number(r1)} fromItem={Number(r2) || undefined} />; break;
-    case 'progress': screen = <Progress key={route.join('/')} data={data} scope={parseScope(route.slice(1))} />; break;
-    case 'body': screen = <Progress key={route.join('/')} data={data} scope={parseScope(route.slice(1))} seg="body" />; break;
+    case 'progress': screen = <Progress key={route.join('/')} data={data} scope={parseScope(route.slice(1))} wide={wide} />; break;
+    case 'body': screen = <Progress key={route.join('/')} data={data} scope={parseScope(route.slice(1))} seg="body" wide={wide} />; break;
+    case 'reports': screen = <Reports data={data} parts={route.slice(1)} />; break;
     case 'measure': screen = <Measure key={r1 ?? 'new'} data={data} editId={r1 ? Number(r1) : undefined} />; break;
     case 'export': screen = <Export data={data} />; break;
     case 'import': screen = <Import data={data} />; break;
@@ -65,6 +67,7 @@ export default function App() {
   }
   const tab = ['plan', 'cycles', 'editor', 'library', 'exercise'].includes(r0) ? 'plan'
     : ['progress', 'body', 'measure'].includes(r0) ? 'stats'
+    : r0 === 'reports' ? 'reports'
     : ['more', 'account', 'export', 'import'].includes(r0) ? 'more'
     : r0 === 'live' ? 'live' : 'home';
   const items: [string, string, string, string][] = [
@@ -72,11 +75,12 @@ export default function App() {
     ...(live && wide ? [['live', 'W toku', ICONS.live, 'live/' + live.id] as [string, string, string, string]] : []),
     ['plan', 'Plan', ICONS.lib, 'plan'],
     ['stats', 'Postępy', ICONS.stats, 'progress'],
+    ['reports', 'Raporty', ICONS.report, 'reports'],
     ['more', 'Więcej', ICONS.more, 'more']
   ];
   const syncDot = sync.error ? 'err' : sync.session ? (sync.busy ? 'busy' : 'ok') : 'off';
   const syncTxt = sync.error ? 'Błąd synchronizacji' : sync.session ? (sync.busy ? 'Synchronizuję…' : 'Zsynchronizowano') : 'Niezalogowany';
-  const showTabs = wide || ['', 'plan', 'progress', 'body', 'more', undefined].includes(r0);
+  const showTabs = wide || ['', 'plan', 'progress', 'body', 'more', undefined].includes(r0) || (r0 === 'reports' && !r1);
   // na telefonie stoper przerwy jest zadokowany na dole: nad dolnym menu albo przy samej krawędzi
   const docked = !wide && timer.state.visible;
 

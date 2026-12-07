@@ -12,6 +12,7 @@ export interface Exercise {
   custom?: boolean;
   timed?: boolean; // mierzone czasem (np. deska), nie powtórzeniami
   imp?: string; // utworzone przez import
+  main?: boolean; // główny bój (★): pokazywany na górze Postępów z rekordem ×1
 }
 
 /** Czym mierzysz serię: powtórzeniami albo czasem w sekundach. */
@@ -233,9 +234,23 @@ db.version(3).stores({
   });
 });
 
+/**
+ * Rodzaj głównego boju po nazwie (do automatycznego oznaczenia ★): wyciskanie leżąc, przysiad, martwy ciąg, podciąganie.
+ * Warianty pomocnicze (rumuński, skos, hantle, bułgarski itd.) nie są głównym bojem.
+ */
+export function mainKind(name: string): 'bench' | 'squat' | 'dead' | 'pull' | null {
+  const n = name.toLowerCase();
+  if (/martwy ci[aą]g/.test(n)) return /rumu|prost|sumo na|hantl|jednon|kettl/.test(n) ? null : 'dead';
+  if (/przysiad/.test(n)) return /bu[lł]gar|hack|goblet|przedni|jednon|sissy|maszyn|smith/.test(n) ? null : 'squat';
+  if (/wyciskanie/.test(n) && /(le[zż][aą]c|[lł]awce p[lł]ask|[lł]awce$|[lł]awce poziom)/.test(n)) return /hantl|skos|w[aą]sk|maszyn|smith/.test(n) ? null : 'bench';
+  if (/podci[aą]ganie/.test(n)) return /gum|maszyn|australij|sztangi|kolan/.test(n) ? null : 'pull';
+  return null;
+}
+export const MAIN_ORDER = ['bench', 'squat', 'dead', 'pull'];
+
 // stałe id, żeby te same ćwiczenia miały to samo id na każdym urządzeniu (synchronizacja)
 export const seedRows = () => ({
-  exercises: SEED_EXERCISES.map((e, i) => ({ ...e, id: i + 1, muscles: [e.muscle] })),
+  exercises: SEED_EXERCISES.map((e, i) => ({ ...e, id: i + 1, muscles: [e.muscle], ...(mainKind(e.name) ? { main: true } : {}) })),
   equipment: EQUIPMENT.map((name, i) => ({ id: i + 1, name }))
 });
 
@@ -316,6 +331,25 @@ db.version(7).stores({}).upgrade(async (tx) => {
     c.goals = { ...(c.goals ?? {}), weight: { ...(c.goals?.weight ?? {}), dir } };
   });
   await tx.table('settings').update(SETTINGS_ID, { weightGoal: undefined });
+});
+
+// Wersja 8: główne boje (★). Oznaczane automatycznie po nazwie: po jednym ćwiczeniu na bój (to z największą liczbą serii).
+// Nic nie jest usuwane ani zmieniane poza dopisaniem pola „main”; jeśli coś już jest oznaczone, migracja niczego nie rusza.
+db.version(8).stores({}).upgrade(async (tx) => {
+  const ex = (await tx.table('exercises').toArray()) as Exercise[];
+  if (ex.some((e) => e.main)) return;
+  const sets = (await tx.table('sets').toArray()) as WorkoutSet[];
+  const count = new Map<number, number>();
+  sets.forEach((s) => count.set(s.exerciseId, (count.get(s.exerciseId) ?? 0) + 1));
+  const pick = new Map<string, Exercise>();
+  for (const e of ex) {
+    const k = mainKind(e.name);
+    if (!k) continue;
+    const cur = pick.get(k);
+    if (!cur || (count.get(e.id) ?? 0) > (count.get(cur.id) ?? 0)) pick.set(k, e);
+  }
+  const ids = new Set([...pick.values()].map((e) => e.id));
+  if (ids.size) await tx.table('exercises').toCollection().modify((e: Exercise & { _u?: number }) => { if (ids.has(e.id)) { e.main = true; e._u = Date.now(); } }); // _u: zmiana pójdzie do chmury
 });
 
 export const ALL_TABLES = ['exercises', 'equipment', 'plans', 'planItems', 'cycles', 'workouts', 'sets', 'measurements', 'prs', 'settings'] as const;

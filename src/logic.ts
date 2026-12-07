@@ -381,18 +381,86 @@ export function recordsOf(efforts: Effort[]): Records {
   return { e1rm, rm, maxReps, maxTime, timed };
 }
 
-/** Serie z danego treningu, które pobiły wcześniejszy rekord (szacowany 1RM albo czas). */
+// ---- rekordy faktyczne (bez szacowania): rekord ×1 i rekord w serii ----
+
+const covers = (a: Effort, b: Effort) => a.timed === b.timed && a.weight >= b.weight - 1e-9 && a.reps >= b.reps;
+
+/** Rekord ×1: największy ciężar faktycznie podniesiony na jedno powtórzenie (z treningu albo wpisany), opcjonalnie w zakresie dat. */
+export function oneRepBest(efforts: Effort[], from?: string, to?: string | null): Effort | undefined {
+  let best: Effort | undefined;
+  for (const e of efforts) {
+    if (e.timed || e.reps !== 1 || e.weight <= 0) continue;
+    const d = e.date.slice(0, 10);
+    if ((from && d < from) || (to && d > to)) continue;
+    if (!best || e.weight > best.weight + 1e-9) best = e;
+  }
+  return best;
+}
+
+/** Rekord w serii: najcięższa seria na co najmniej 2 powtórzenia (przy równym ciężarze więcej powtórzeń); masa ciała bez obciążenia: najwięcej powtórzeń; na czas: najdłużej. */
+export function seriesBest(efforts: Effort[], from?: string, to?: string | null): Effort | undefined {
+  let best: Effort | undefined;
+  for (const e of efforts) {
+    const d = e.date.slice(0, 10);
+    if ((from && d < from) || (to && d > to)) continue;
+    if (!e.timed && e.reps < 2) continue;
+    if (!best) { best = e; continue; }
+    if (e.timed !== best.timed) { if (!e.timed) best = e; continue; }
+    if (e.timed ? e.reps > best.reps || (e.reps === best.reps && e.weight > best.weight)
+      : e.weight > best.weight + 1e-9 || (Math.abs(e.weight - best.weight) < 1e-9 && e.reps > best.reps)) best = e;
+  }
+  return best;
+}
+
+/** Wynik do pokazania: „85 kg × 5”, „+7,5 kg × 8”, „12 powt.”, „2:40 min”. */
+export function fmtEffort(e: Pick<Effort, 'weight' | 'reps' | 'timed'>, bw?: boolean) {
+  if (e.timed) return fmtSec(e.reps) + (e.weight ? ' z +' + num(e.weight) + ' kg' : '');
+  if (bw && !e.weight) return e.reps + ' powt.';
+  return fmtW(e.weight, bw) + ' × ' + e.reps;
+}
+
+export interface RecordEvent {
+  e: Effort;
+  kind: 'weight' | 'reps' | 'time' | 'manual';
+  prev?: Effort; // poprzedni najlepszy wynik na tym samym lub większym ciężarze (albo poprzedni najcięższy)
+}
+
+/**
+ * Rekordy w kolejności dat: serie, których NIGDY wcześniej nie zrobiłeś, czyli większy ciężar niż kiedykolwiek
+ * albo więcej powtórzeń (dłuższy czas) na tym samym lub większym ciężarze. Liczy się cała historia razem z wynikami wpisanymi.
+ * Dochodzenie do starych ciężarów w nowym cyklu nie jest rekordem. Jeden (najlepszy) rekord na trening.
+ * Pierwszy trening ćwiczenia nie jest rekordem; wynik wpisany ręcznie jest, jeśli nic go nie przebija.
+ */
+export function recordEvents(efforts: Effort[]): RecordEvent[] {
+  const out: RecordEvent[] = [];
+  let front: Effort[] = []; // dotychczasowe wyniki, których nic nie przebija
+  const add = (e: Effort) => { if (front.some((f) => covers(f, e))) return; front = front.filter((f) => !covers(e, f)); front.push(e); };
+  let i = 0;
+  while (i < efforts.length) {
+    const first = efforts[i];
+    let j = i + 1;
+    if (first.source === 'workout') while (j < efforts.length && efforts[j].source === 'workout' && efforts[j].workoutId === first.workoutId) j++;
+    const group = efforts.slice(i, j);
+    const fresh = group.filter((e) => (e.timed ? e.reps > 0 : e.weight > 0 || e.reps > 0) && !front.some((f) => covers(f, e)));
+    const same = front.filter((f) => f.timed === first.timed);
+    if (fresh.length && (first.source === 'manual' || same.length)) {
+      const top = fresh.reduce((a, b) => (b.weight > a.weight + 1e-9 || (Math.abs(b.weight - a.weight) < 1e-9 && b.reps > a.reps) ? b : a));
+      const maxW = same.reduce((m, f) => Math.max(m, f.weight), -1);
+      const atW = same.filter((f) => f.weight >= top.weight - 1e-9).reduce<Effort | undefined>((a, f) => (!a || f.reps > a.reps ? f : a), undefined);
+      const heaviest = same.reduce<Effort | undefined>((a, f) => (!a || f.weight > a.weight || (f.weight === a.weight && f.reps > a.reps) ? f : a), undefined);
+      out.push({ e: top, kind: first.source === 'manual' && !same.length ? 'manual' : top.timed ? 'time' : top.weight > maxW + 1e-9 ? 'weight' : 'reps', prev: atW ?? heaviest });
+    }
+    group.forEach(add);
+    i = j;
+  }
+  return out;
+}
+
+/** Czy w tym treningu padł rekord (seria nigdy wcześniej niezrobiona). */
 export function newRecordsIn(workoutId: number, exerciseId: number, efforts: Effort[]) {
-  const w = efforts.filter((e) => e.workoutId === workoutId);
-  if (!w.length) return false;
-  const start = w[0].date;
-  const before = efforts.filter((e) => e.date < start || (e.date === start && e.workoutId !== workoutId && e.source === 'workout'))
-    .filter((e) => !(e.source === 'manual' && e.date.slice(0, 10) > start.slice(0, 10)));
-  if (!before.length) return false; // pierwszy raz: to jeszcze nie rekord
   void exerciseId;
-  const timed = w[0].timed;
-  if (timed) return Math.max(...w.map((e) => e.reps)) > Math.max(0, ...before.filter((e) => e.timed).map((e) => e.reps));
-  return Math.max(...w.map((e) => e.e1rm)) > Math.max(0, ...before.filter((e) => !e.timed).map((e) => e.e1rm)) + 0.01;
+  if (!efforts.some((e) => e.workoutId === workoutId)) return false;
+  return recordEvents(efforts).some((r) => r.e.workoutId === workoutId);
 }
 
 /**

@@ -77,24 +77,31 @@ export default function BodyView({ data, meas, goal, cycle }: { data: AllData; m
           {w && <WeightCard w={w} goal={goal} target={gs?.target} gs={gs} cycle={cycle} />}
 
           {girths.length > 0 && (
-            <div className="card pad col gap-s">
+            <div className="card pad col gap-s body-figcard">
               <div className="row between baseline gap-s"><span className="strong">Obwody</span><span className="muted small">zmiana od {fmtD(inRange[0].date, true)}</span></div>
               <BodyFigure by={by} goal={goal} sel={sel?.k} onSel={setMetric} />
-              {girths.some((s) => !FIG_KEYS.has(s.k)) && (
-                <div className="chips wrap sm" role="group" aria-label="Pozostałe pomiary">
-                  {girths.filter((s) => !FIG_KEYS.has(s.k)).map((s) => <Chip key={s.k} active={s.k === sel?.k} onClick={() => setMetric(s.k)}>{SHORT[s.k] ?? s.label}: {num(s.cur)} {s.unit}</Chip>)}
-                </div>
-              )}
-              {sel && (
-                <div className="col gap-s girth-detail">
-                  <div className="row between gap-s">
-                    <span className="col">
-                      <span className="strong">{SHORT[sel.k] ?? sel.label}: {sel.pts.length >= 2 ? num(sel.first) + ' → ' : ''}{num(sel.cur)} {sel.unit}</span>
-                      <span className="muted small">{sel.pts.length} {sel.pts.length === 1 ? 'pomiar' : 'pomiarów'}{(() => { const g = cycle?.goals?.body?.find((b) => b.key === sel.k); const st = g && cycle ? measureGoalStatus(cycle, data.measurements, sel.k, g) : undefined; return st?.target != null ? ' · cel cyklu ' + num(st.target) + ' ' + sel.unit : ''; })()}</span>
+            </div>
+          )}
+
+          {girths.length > 0 && (
+            <div className="card pad col gap-s body-girths">
+              <div className="row between baseline gap-s"><span className="strong">Pomiary</span><span className="muted small">dotknij, żeby zobaczyć wykres</span></div>
+              <div className="girth-list">
+                {girths.map((s) => (
+                  <button key={s.k} className={'girth-item' + (s.k === sel?.k ? ' on' : '')} aria-pressed={s.k === sel?.k} onClick={() => setMetric(s.k)}>
+                    <span className="col grow">
+                      <span className="strong">{SHORT[s.k] ?? s.label}</span>
+                      <span className="muted small">{s.pts.length >= 2 ? num(s.first) + ' → ' + num(s.cur) + ' ' + s.unit : fmtD(s.firstDate, true)}</span>
                     </span>
-                    {sel.pts.length >= 2 && <span className={'pill tone-' + tone(sel.k, sel.delta, goal)}>{arrow(sel.delta)} {signed(sel.delta)} {sel.unit}</span>}
-                  </div>
-                  {sel.pts.length >= 2 && <TimeChart key={sel.k + range} pts={sel.pts} unit={sel.unit} height={180} goal={(() => { const t = cycle?.goals?.body?.find((b) => b.key === sel.k)?.target; return t != null ? { v: t, label: 'cel ' + num(t) + ' ' + sel.unit } : undefined; })()} />}
+                    <span className="girth-val">{num(s.cur)}<span className="muted small"> {s.unit}</span></span>
+                    {s.pts.length >= 2 ? <span className={'pill tone-' + tone(s.k, s.delta, goal)}>{arrow(s.delta)} {signed(s.delta)}</span> : <span className="pill tone-flat">1 pomiar</span>}
+                  </button>
+                ))}
+              </div>
+              {sel && sel.pts.length >= 2 && (
+                <div className="col gap-s girth-detail">
+                  <span className="muted small">{SHORT[sel.k] ?? sel.label} · {sel.pts.length} pomiarów{(() => { const g = cycle?.goals?.body?.find((b) => b.key === sel.k); const st = g && cycle ? measureGoalStatus(cycle, data.measurements, sel.k, g) : undefined; return st?.target != null ? ' · cel cyklu ' + num(st.target) + ' ' + sel.unit : ''; })()}</span>
+                  <TimeChart key={sel.k + range} pts={sel.pts} unit={sel.unit} height={180} goal={(() => { const t = cycle?.goals?.body?.find((b) => b.key === sel.k)?.target; return t != null ? { v: t, label: 'cel ' + num(t) + ' ' + sel.unit } : undefined; })()} />
                 </div>
               )}
             </div>
@@ -125,7 +132,7 @@ function WeightCard({ w, goal, target, gs, cycle }: { w: Stat; goal: WeightGoal;
   }
   const left = target != null ? Math.abs(last.v - target) : null;
   return (
-    <div className="card pad col gap-s">
+    <div className="card pad col gap-s body-weight">
       <div className="row between gap">
         <span className="col">
           <span className="muted small strong">Waga{goal === 'cut' ? ' · redukcja' : goal === 'bulk' ? ' · masa' : ' · utrzymanie'}</span>
@@ -168,7 +175,6 @@ function WeightCard({ w, goal, target, gs, cycle }: { w: Stat; goal: WeightGoal;
 // [klucz, y na sylwetce, x punktu, strona etykiety]; punkty dopasowane do obrazka sylwetki
 const SPOTS: [string, number, number, 'L' | 'R'][] = [['klatka', 113, 180, 'L'], ['biceps', 130, 233, 'R'], ['talia', 165, 181, 'L'], ['biodra', 190, 181, 'R'], ['udo', 259, 161, 'L']];
 const SPOT_LBL: Record<string, string> = { klatka: 'Klatka', biceps: 'Biceps', talia: 'Talia', biodra: 'Biodra', udo: 'Udo' };
-const FIG_KEYS = new Set(SPOTS.map((s) => s[0]));
 
 /** Sylwetka: punkty pomiaru na ciele i etykiety z wartością i zmianą. Etykieta jest przyciskiem: wybiera obwód do wykresu, a brakujący prowadzi do pomiaru. */
 function BodyFigure({ by, goal, sel, onSel }: { by: Record<string, Stat>; goal: WeightGoal; sel?: string; onSel: (k: string) => void }) {

@@ -13,7 +13,7 @@ export default function More({ data }: { data: AllData }) {
     ['measure', 'Nowy pomiar ciała', lastMeas ? 'Ostatni: ' + fmtD(lastMeas.date, true) : 'Waga, obwody, BF'],
     ['library', 'Biblioteka ćwiczeń', data.exercises.length + ' ćwiczeń · partie, sprzęt, scalanie'],
     ['cycles', 'Cykle treningowe', data.cycles.length ? data.cycles.length + ' · ' + pluralWorkouts(data.workouts.filter((w) => w.endedAt).length) + ' w historii' : 'Utwórz pierwszy cykl'],
-    ['export', 'Eksport i tekst dla AI', 'Podsumowanie dla AI, kopia JSON, pliki CSV'],
+    ['export', 'Eksport i kopia danych', 'Kopia JSON, pliki CSV'],
     ['import', 'Import i usuwanie danych', 'Stare pomiary i progresja z CSV, cofanie importów']
   ];
   return (
