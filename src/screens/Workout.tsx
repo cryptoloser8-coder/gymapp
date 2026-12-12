@@ -21,18 +21,20 @@ export default function WorkoutView({ data, workoutId }: { data: AllData; workou
     nav('');
   };
   return (
-    <div className="page">
+    <div className="page page-wide">
       <TopBar title={w.name} sub={fmtDay(w.startedAt) + ' · ' + duration(w.startedAt, w.endedAt) + ' min'} backTo=""
         right={<span className="row gap-s">
           <button className="icon-btn" aria-label="Edytuj trening" onClick={() => nav('workout/' + w.id + '/edit')}><Icon d={ICONS.edit} /></button>
           <button className="icon-btn" aria-label="Usuń trening" onClick={del}><Icon d={ICONS.trash} /></button>
         </span>} />
-      <div className="stat-grid">
+      <div className="stat-grid wide4">
         <div className="stat"><span className="muted small">Serie</span><span className="strong">{sets.filter((s) => s.done).length}/{sets.length}</span></div>
         <div className="stat"><span className="muted small">Objętość</span><span className="strong">{num(Math.round(vol))} kg</span></div>
+        <div className="stat"><span className="muted small">Czas</span><span className="strong">{duration(w.startedAt, w.endedAt)} min</span></div>
+        <div className="stat"><span className="muted small">Ćwiczenia</span><span className="strong">{byEx.size}</span></div>
       </div>
       {w.note && <div className="card pad"><span className="muted small">Notatka do treningu</span><p className="note" style={{ color: 'var(--text)' }}>{w.note}</p></div>}
-      <div className="list card">
+      <div className="list card grid-list">
         {[...byEx.values()].map((arr) => {
           const e = data.exMap.get(arr[0].exerciseId);
           return (

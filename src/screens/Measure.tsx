@@ -73,7 +73,7 @@ export default function Measure({ data, editId }: { data: AllData; editId?: numb
   const saveTxt = filledKeys.length ? filledKeys.slice(0, 3).map(([, l]) => l.split(' (')[0].toLowerCase()).join(', ') + (filledKeys.length > 3 ? ' i ' + (filledKeys.length - 3) + ' więcej' : '') : '';
 
   return (
-    <div className="page">
+    <div className="page page-wide measure">
       <TopBar title={editing ? 'Popraw pomiar' : 'Nowy pomiar'} backTo="body" right={
         <span className="row gap-s">
           <input className="input date-input" type="date" value={date} max={todayStr()} onChange={(e) => setDate(e.target.value || todayStr())} aria-label="Data pomiaru" />

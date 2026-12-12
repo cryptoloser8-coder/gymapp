@@ -137,8 +137,12 @@ export function exerciseSessions(exerciseId: number, sets: WorkoutSet[], workout
 
 export function sessionFromSets(workoutId: number, date: string, arr: WorkoutSet[], result?: ExerciseResult): Session {
   const done = arr.filter((s) => s.done);
-  const top = done.reduce((m, s) => Math.max(m, s.weight), 0);
-  const topReps = done.filter((s) => s.weight === top).reduce((m, s) => Math.max(m, s.reps), 0);
+  // dodatkowa próba na 1 powtórzenie (test maksa) obok zwykłych serii nie jest ciężarem roboczym treningu
+  const planned = arr.reduce((m, s) => Math.max(m, s.targetReps), 0);
+  const multi = done.filter((s) => s.reps >= 2);
+  const work = arr[0]?.unit !== 'time' && planned > 1 && multi.length ? multi : done;
+  const top = work.reduce((m, s) => Math.max(m, s.weight), 0);
+  const topReps = work.filter((s) => s.weight === top).reduce((m, s) => Math.max(m, s.reps), 0);
   return {
     workoutId, date,
     weight: done.length ? top : arr[0]?.weight ?? 0,

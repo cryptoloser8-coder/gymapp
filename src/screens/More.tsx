@@ -17,9 +17,9 @@ export default function More({ data }: { data: AllData }) {
     ['import', 'Import i usuwanie danych', 'Stare pomiary i progresja z CSV, cofanie importów']
   ];
   return (
-    <div className="page">
+    <div className="page page-wide">
       <header className="page-head"><h1 className="h-title">Więcej</h1></header>
-      <div className="list card">
+      <div className="list card grid-list">
         {rows.map(([path, title, sub]) => (
           <button key={path} className="list-row" onClick={() => nav(path)}>
             <span className="col grow"><span className="strong">{title}</span><span className="muted small">{sub}</span></span>

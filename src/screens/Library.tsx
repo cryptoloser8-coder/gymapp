@@ -28,7 +28,7 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
   if (creating) return <NewExercise data={data} initialName={q} onDone={(e) => { setCreating(false); if (e && onPick) onPick(e); }} />;
 
   return (
-    <div className="page">
+    <div className="page page-wide">
       {onBack ? <TopBar title={title} onBack={onBack} right={<button className="icon-btn" aria-label="Nowe ćwiczenie" onClick={() => setCreating(true)}><Icon d={ICONS.plus} /></button>} /> : (
         <header className="page-head">
           <h1 className="h-title">{title}</h1>
@@ -42,7 +42,7 @@ export function ExerciseList({ data, onPick, inPlan, title, onBack }: {
       <div className="chips scroll-x">
         {['Wszystkie', ...new Set([...MUSCLES, ...data.exercises.flatMap((e) => musclesOf(e))])].map((m) => <Chip key={m} active={m === filt} onClick={() => setFilt(m)}>{m}</Chip>)}
       </div>
-      <div className="list card">
+      <div className="list card grid-list">
         {list.map((e) => {
           const added = inPlan?.has(e.id);
           return (

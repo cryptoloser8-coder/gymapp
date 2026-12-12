@@ -47,7 +47,7 @@ export default function App() {
   const live = data.workouts.find((w) => !w.endedAt);
   let screen;
   switch (r0) {
-    case 'plan': screen = <PlanScreen data={data} />; break;
+    case 'plan': screen = <PlanScreen data={data} wide={wide} />; break;
     case 'more': screen = <More data={data} />; break;
     case 'library': screen = <Library data={data} />; break;
     case 'editor': screen = <Editor key={route.join('/')} data={data} planId={r1 && r1 !== 'new' ? Number(r1) : null} cycleId={r1 === 'new' ? Number(r2) || cycle?.id : undefined} />; break;

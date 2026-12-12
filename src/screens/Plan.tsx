@@ -7,7 +7,7 @@ import { nav } from '../router';
 import { Empty, Icon, ICONS } from '../components/ui';
 
 /** Zakładka „Plan”: aktywny cykl, jego treningi z ćwiczeniami i wejście do biblioteki. */
-export default function PlanScreen({ data }: { data: AllData }) {
+export default function PlanScreen({ data, wide }: { data: AllData; wide?: boolean }) {
   const cycle = useSelectedCycle(data);
   const [open, setOpen] = useState<number | null | undefined>(undefined);
   if (!cycle) {
@@ -33,7 +33,7 @@ export default function PlanScreen({ data }: { data: AllData }) {
   const opened = open === undefined ? plans[0]?.id : open;
   const live = data.workouts.some((w) => !w.endedAt);
   return (
-    <div className="page">
+    <div className="page page-wide">
       <header className="page-head">
         <h1 className="h-title">Plan</h1>
         <button className="btn ghost sm" onClick={() => nav('cycles')}>Wszystkie cykle</button>
@@ -49,7 +49,7 @@ export default function PlanScreen({ data }: { data: AllData }) {
         <button className="btn sm" onClick={() => nav('cycles/edit/' + cycle.id)}>Edytuj</button>
       </div>
 
-      <section className="section">
+      <section className="section plan-grid">
         {!plans.length && (
           <Empty>
             Ten cykl nie ma jeszcze treningów. Dodaj pierwszy (np. Trening A) i ćwiczenia do niego.
@@ -58,16 +58,16 @@ export default function PlanScreen({ data }: { data: AllData }) {
         )}
         {plans.map((p) => {
           const it = itemsOf(p.id);
-          const isOpen = opened === p.id;
+          const isOpen = wide || opened === p.id; // na PC wszystkie treningi rozwinięte obok siebie
           const l = last.get(p.id);
           return (
             <div key={p.id} className={'card plan-card' + (isOpen ? ' open' : '')}>
-              <button className="plan-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : p.id)}>
+              <button className="plan-head" aria-expanded={isOpen} disabled={wide} onClick={() => setOpen(isOpen ? null : p.id)}>
                 <span className="col grow">
                   <span className="strong big">{p.name}</span>
                   <span className="muted small">{pluralEx(it.length)} · {pluralSets(it.reduce((a, b) => a + b.sets, 0))}{l ? ' · ostatnio ' + fmtD(l) : ''}</span>
                 </span>
-                <span className="muted"><Icon d={isOpen ? ICONS.up : ICONS.down} size={18} /></span>
+                {!wide && <span className="muted"><Icon d={isOpen ? ICONS.up : ICONS.down} size={18} /></span>}
               </button>
               {isOpen && (
                 <>
@@ -99,9 +99,9 @@ export default function PlanScreen({ data }: { data: AllData }) {
             </div>
           );
         })}
-        <button className="btn dashed block" onClick={() => nav('editor/new/' + cycle.id)}>+ Dodaj trening do cyklu</button>
-        {plans.length > 0 && <button className="link small past-link" onClick={() => nav('past/' + cycle.id)}>+ Dopisz trening z przeszłości</button>}
+        <button className="btn dashed block plan-add" onClick={() => nav('editor/new/' + cycle.id)}>+ Dodaj trening do cyklu</button>
       </section>
+      {plans.length > 0 && <button className="link small past-link" onClick={() => nav('past/' + cycle.id)}>+ Dopisz trening z przeszłości</button>}
 
       <LibraryRow n={data.exercises.length} />
     </div>

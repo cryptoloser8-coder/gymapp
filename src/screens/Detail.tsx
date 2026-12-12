@@ -49,7 +49,9 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, initialItem, 
   const n = sessions.length;
   const weeks = n ? Math.max(1, Math.round((Date.now() - toDate(sessions[0].date).getTime()) / (7 * 864e5))) : 0;
 
+  const two = !hideRun && !compact;
   return (
+    <div className={'ex-body' + (two ? ' two-col' : '')}>
     <div className="col gap">
       {items.length > 1 && !planItemId && (
         <div className="chips wrap">
@@ -99,6 +101,7 @@ export function ExerciseDetailBody({ data, exerciseId, planItemId, initialItem, 
           </div>
         );
       })()}
+    </div>
       {!hideRun && <ExHistory data={data} sessions={all} bw={bw} timed={u === 'time'} compact={compact} currentItem={pi.id} />}
     </div>
   );
@@ -161,7 +164,7 @@ export default function Detail({ data, exerciseId, fromItem }: { data: AllData; 
     </div>
   );
   return (
-    <div className="page">
+    <div className="page page-wide">
       <TopBar title={e?.name ?? 'Ćwiczenie'} sub={exMeta(e)} backTo="plan"
         right={e && <button className="icon-btn" aria-label="Edytuj ćwiczenie" onClick={() => setEditing(true)}><Icon d={ICONS.edit} /></button>} />
       <ExerciseDetailBody data={data} exerciseId={exerciseId} initialItem={fromItem} tabs={tabs} hideRun={tab === 'rec'} />

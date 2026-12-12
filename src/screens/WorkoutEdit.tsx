@@ -71,7 +71,7 @@ function EditForm({ data, w }: { data: AllData; w: Workout }) {
   };
 
   return (
-    <div className="page">
+    <div className="page page-wide">
       <TopBar title="Edytuj trening" sub={w.name} onBack={() => back('workout/' + w.id)} />
       <div className="two">
         <label className="field"><span className="label">Data</span><input className="input" type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
@@ -79,6 +79,7 @@ function EditForm({ data, w }: { data: AllData; w: Workout }) {
       </div>
       <label className="field"><span className="label">Czas trwania (min)</span><input className="input" inputMode="numeric" value={mins} onChange={(e) => setMins(e.target.value.replace(/\D/g, ''))} /></label>
       <p className="note">Odhaczone serie liczą się do progresji i rekordów. Odznacz serie, których nie zrobiłeś, i popraw ciężar albo powtórzenia.</p>
+      <div className="card-grid">
       {groupIds.map((pid) => {
         const idxs = sets.map((s, i) => [s, i] as const).filter(([s]) => s.planItemId === pid);
         const first = idxs[0][0];
@@ -118,6 +119,7 @@ function EditForm({ data, w }: { data: AllData; w: Workout }) {
           </div>
         );
       })}
+      </div>
       <label className="field"><span className="label">Notatka do treningu</span><textarea className="input textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       {!doneCount && <p className="note warn">Żadna seria nie jest odhaczona: trening nie wpłynie na progresję ani postępy.</p>}
       <div className="sticky-foot"><button className="btn primary block" disabled={busy} onClick={save}>Zapisz zmiany</button></div>
