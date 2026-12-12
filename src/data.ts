@@ -29,6 +29,7 @@ export function useData(): AllData | undefined {
     const settings: Settings = { id: SETTINGS_ID, ...(st ?? {}) };
     // domyślna przerwa jest potrzebna też poza Reactem (nowe ćwiczenie, import)
     if (settings.restSec) localStorage.setItem('rest-default', String(settings.restSec));
+    localStorage.setItem('rest-step', String(settings.restStep || 15));
     const equipment = [...new Set([...EQUIPMENT, ...eq.map((x) => x.name), ...exercises.map((e) => e.equipment)])];
     planItems.sort((a, b) => a.order - b.order);
     return {

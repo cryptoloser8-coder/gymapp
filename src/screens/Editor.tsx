@@ -5,7 +5,7 @@ import type { Exercise, Freq, ProgMode, SetUnit } from '../db';
 import { exMeta, fmtAmt, fmtSec, fmtStep, ruleShort, FREQ_OPTIONS, modeOptions, STEPS, fmtD, fmtW, isBw, num, parseNum, ruleTxt, sessionsFor, target, todayStr, type Target } from '../logic';
 import { back, nav } from '../router';
 import { defaultRest } from '../timer';
-import { Chip, Icon, ICONS, Menu, NumChoice, Stepper, TopBar } from '../components/ui';
+import { Chip, Icon, ICONS, Menu, NumChoice, RestStepper, Stepper, TopBar } from '../components/ui';
 import { ExerciseList } from './Library';
 
 type Mode = { m: 'list' } | { m: 'pick' } | { m: 'item'; idx: number | null; draft: ItemForm };
@@ -195,7 +195,11 @@ function PlanItemForm({ data, ctx, form, isNew, current, onBack, onSave }: {
           <div className="chips wrap">{FREQ_OPTIONS.map(([k, l]) => <Chip key={k} active={k === f.freq} onClick={() => set({ freq: k })}>{l}</Chip>)}</div>
         </div>
       )}
-      <NumChoice label="Przerwa między seriami" values={[60, 90, 120, 180]} value={f.restSec} fmt={(v) => fmtSec(v)} unit="s" onChange={(v) => set({ restSec: Math.max(5, Math.round(v)) })} />
+      <div className="field">
+        <span className="label">Przerwa między seriami</span>
+        <RestStepper value={f.restSec} onChange={(v) => set({ restSec: v })} />
+        <div className="chips wrap">{[60, 90, 120, 180].map((v) => <Chip key={v} active={v === f.restSec} onClick={() => set({ restSec: v })}>{fmtSec(v)}</Chip>)}</div>
+      </div>
       <label className="field">
         <span className="label">Notatka do ćwiczenia (widoczna na treningu)</span>
         <textarea className="input textarea" rows={2} value={f.note} placeholder="np. siedzenie na 4, uchwyt szeroki" onChange={(ev) => set({ note: ev.target.value })} />

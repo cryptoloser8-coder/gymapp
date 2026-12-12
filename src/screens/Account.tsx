@@ -1,5 +1,5 @@
 import SyncCard from '../components/SyncCard';
-import { Chip, TopBar } from '../components/ui';
+import { Chip, NumChoice, TopBar } from '../components/ui';
 import { saveSettings, type AllData } from '../data';
 import { fmtSec } from '../logic';
 import { beep } from '../timer';
@@ -19,8 +19,11 @@ export default function Account({ data }: { data: AllData }) {
         <div className="field">
           <span className="label">Domyślna przerwa dla nowych ćwiczeń</span>
           <div className="chips wrap">{[60, 90, 120, 180].map((v) => <Chip key={v} active={rest === v} onClick={() => saveSettings({ restSec: v })}>{fmtSec(v)}</Chip>)}</div>
-          <span className="note">Przerwę każdego ćwiczenia zmienisz w planie treningu.</span>
+          <span className="note">Przerwę każdego ćwiczenia zmienisz w planie treningu albo w trakcie treningu („Ciężar, serie i przerwa”).</span>
         </div>
+        <NumChoice label="Krok przycisków −/+ przy przerwie" values={[5, 10, 15, 30]} value={s.restStep ?? 15} fmt={(v) => v + ' s'} unit="s"
+          onChange={(v) => saveSettings({ restStep: Math.min(300, Math.max(1, Math.round(v))) })} />
+        <span className="note">Dotyczy stopera przerwy, przerwy w planie i zmiany przerwy w trakcie treningu.</span>
         <p className="note">Cel wagi i cele siłowe ustawiasz w cyklu (Plan → Edytuj przy cyklu).</p>
         <div className="field">
           <span className="label">Dźwięk stopera</span>

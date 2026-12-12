@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { back } from '../router';
+import { fmtSec } from '../logic';
+import { restStep } from '../timer';
 
 export const ICONS = {
   home: 'M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11',
@@ -58,6 +60,18 @@ export function Stepper({ label, value, onChange, min = 1 }: { label: string; va
         <span>{value}</span>
         <button aria-label={label + ' więcej'} onClick={() => onChange(value + 1)}>+</button>
       </div>
+    </div>
+  );
+}
+
+/** Przerwa: −/+ o krok z ustawień (Więcej → Ustawienia → „Krok przycisków przerwy”). */
+export function RestStepper({ value, onChange, small }: { value: number; onChange: (v: number) => void; small?: boolean }) {
+  const st = restStep();
+  return (
+    <div className={'stepper' + (small ? ' sm' : '')}>
+      <button aria-label={'Krótsza przerwa o ' + st + ' s'} onClick={() => onChange(Math.max(5, value - st))}>−</button>
+      <span>{fmtSec(value)}</span>
+      <button aria-label={'Dłuższa przerwa o ' + st + ' s'} onClick={() => onChange(value + st)}>+</button>
     </div>
   );
 }

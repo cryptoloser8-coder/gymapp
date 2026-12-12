@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { clock } from '../logic';
-import { useRestTimer } from '../timer';
+import { restStep, useRestTimer } from '../timer';
 
 const POS_KEY = 'rest-timer-pos';
 const MIN_KEY = 'rest-timer-min';
@@ -11,6 +11,7 @@ const MIN_KEY = 'rest-timer-min';
  */
 export default function RestTimer({ docked, aboveTabs }: { docked?: boolean; aboveTabs?: boolean }) {
   const { state, remaining, add, togglePause, stop, start } = useRestTimer();
+  const st = restStep();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
     try { return JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { return null; }
@@ -84,9 +85,9 @@ export default function RestTimer({ docked, aboveTabs }: { docked?: boolean; abo
           <button className="btn primary sm" onClick={stop}>{finished ? 'Zamknij' : 'Pomiń'}</button>
         </div>
         <div className="rd-btns">
-          <button onClick={() => add(-15)} aria-label="Odejmij 15 sekund">−15 s</button>
+          <button onClick={() => add(-st)} aria-label={'Odejmij ' + st + ' sekund'}>−{st} s</button>
           <button onClick={finished ? () => start(state.total, state.label, state.sub) : togglePause}>{running && !finished ? 'Pauza' : finished ? 'Od nowa' : 'Start'}</button>
-          <button onClick={() => add(15)} aria-label="Dodaj 15 sekund">+15 s</button>
+          <button onClick={() => add(st)} aria-label={'Dodaj ' + st + ' sekund'}>+{st} s</button>
         </div>
       </div>
     );
@@ -123,9 +124,9 @@ export default function RestTimer({ docked, aboveTabs }: { docked?: boolean; abo
             <button className="rt-icon" aria-label="Zamknij stoper" onClick={stop}>×</button>
           </div>
           <div className="rt-btns">
-            <button onClick={() => add(-15)} aria-label="Odejmij 15 sekund">−15</button>
+            <button onClick={() => add(-st)} aria-label={'Odejmij ' + st + ' sekund'}>−{st}</button>
             <button className="rt-main" onClick={finished ? () => start(state.total, state.label) : togglePause}>{running && !finished ? 'Pauza' : finished ? 'Od nowa' : 'Start'}</button>
-            <button onClick={() => add(15)} aria-label="Dodaj 15 sekund">+15</button>
+            <button onClick={() => add(st)} aria-label={'Dodaj ' + st + ' sekund'}>+{st}</button>
           </div>
         </div>
       )}

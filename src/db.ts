@@ -106,6 +106,7 @@ export interface Workout {
   note?: string; // notatka do całego treningu
   exResults?: Record<number, ExerciseResult>; // podsumowanie ćwiczeń w tym treningu (klucz: planItemId)
   exNotes?: Record<number, string>; // stare notatki (wersja 2), przeniesione do exResults
+  rest?: Record<number, number>; // przerwa zmieniona w trakcie tego treningu (klucz: planItemId, sekundy)
 }
 
 /** Pojedyncza seria w treningu. */
@@ -150,6 +151,7 @@ export type WeightGoal = 'cut' | 'bulk' | 'keep';
 export interface Settings {
   id: number;
   restSec?: number; // domyślna przerwa dla nowych ćwiczeń
+  restStep?: number; // o ile sekund zmieniają przerwę przyciski −/+ (stoper, plan, trening); domyślnie 15
   weightGoal?: WeightGoal; // tylko wersja 6: od wersji 7 cel wagi jest w cyklu
 }
 export const SETTINGS_ID = 1;

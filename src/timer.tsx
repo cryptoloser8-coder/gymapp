@@ -95,6 +95,10 @@ export function useRestTimer() {
   return c;
 }
 
+/** O ile sekund zmieniają przerwę przyciski −/+ (ustawienie użytkownika, domyślnie 15 s). */
+export function restStep() {
+  return Number(localStorage.getItem('rest-step')) || 15;
+}
 export function defaultRest() {
   return Number(localStorage.getItem(DEFAULT_REST_KEY)) || 90;
 }

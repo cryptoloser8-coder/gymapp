@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { addExerciseToWorkout, discardWorkout, finishWorkout } from '../actions';
 import type { AllData } from '../data';
 import { db, type ExerciseResult, type Workout, type WorkoutSet } from '../db';
-import { clock, effortsFor, exerciseSessions, FEEL_OPTIONS, fmtAmt, fmtD, newRecordsIn, fmtW, isBw, num, parseNum, pluralSets, resultTxt, ruleTxt } from '../logic';
+import { clock, effortsFor, fmtSec, exerciseSessions, FEEL_OPTIONS, fmtAmt, fmtD, newRecordsIn, fmtW, isBw, num, parseNum, pluralSets, resultTxt, ruleTxt } from '../logic';
 import { nav } from '../router';
 import { beep, defaultRest, useRestTimer } from '../timer';
-import { Chip, Icon, ICONS, Menu, TopBar } from '../components/ui';
+import { Chip, Icon, ICONS, Menu, RestStepper, TopBar } from '../components/ui';
 import { ExerciseDetailBody } from './Detail';
 import { ExerciseList } from './Library';
 
@@ -76,7 +76,7 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
         setOpen(null); setEditing(null); // przejdź do następnego ćwiczenia
       }
       const pi = data.planItems.find((p) => p.id === s.planItemId);
-      timer.start(pi?.restSec ?? defaultRest(), data.exMap.get(s.exerciseId)?.name.split(' ').slice(0, 2).join(' '), nextTxt(s));
+      timer.start(w.rest?.[s.planItemId] ?? pi?.restSec ?? defaultRest(), data.exMap.get(s.exerciseId)?.name.split(' ').slice(0, 2).join(' '), nextTxt(s));
     }
   };
   const elapsed = (now - new Date(w.startedAt).getTime()) / 1000;
@@ -152,15 +152,15 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
               <div className="col grow">
                 <span className="strong big">{e?.name}{isPR && <span className="pr-badge">NOWY REKORD</span>}</span>
                 <span className="muted small">{last ? 'Ostatnio (' + fmtD(last.date) + '): ' + last.txt : 'Pierwszy raz: ustaw ciężar i serie poniżej'}</span>
-                <span className="muted small">{pi ? ruleTxt(pi) : 'Poza planem, tylko w tym treningu'}</span>
+                <span className="muted small">{pi ? ruleTxt(pi) : 'Poza planem, tylko w tym treningu'} · przerwa {fmtSec(w.rest?.[pid] ?? pi?.restSec ?? defaultRest())}</span>
               </div>
-              <button className="weight-btn col right" onClick={() => setEditing(editing === pid ? null : pid)} aria-label="Zmień ciężar i powtórzenia">
+              <button className="weight-btn col right" onClick={() => setEditing(editing === pid ? null : pid)} aria-label="Zmień ciężar, powtórzenia i przerwę">
                 <span className="row gap-s">{fmtW(curW, bw || arr[0].unit === 'time')} <Icon d={ICONS.edit} size={14} /></span>
                 {dw !== 0 && <span className="weight-diff">{dw > 0 ? '+' : '−'}{num(Math.abs(dw))} od ostatniego</span>}
               </button>
             </div>
             {pi?.note && <div className="ex-note">Notatka: {pi.note}</div>}
-            {editing === pid && <SetEditor sets={arr} bw={bw || arr[0].unit === 'time'} onClose={() => setEditing(null)} />}
+            {editing === pid && <SetEditor sets={arr} bw={bw || arr[0].unit === 'time'} w={w} planItemId={pi?.id} rest={w.rest?.[pid] ?? pi?.restSec ?? defaultRest()} onClose={() => setEditing(null)} />}
             <div className="sets-row">
               {arr.map((s) => (
                 <button key={s.id} className={'set-btn' + (s.done ? ' on' : '') + (runSet?.id === s.id ? ' running' : '') + (s.id === nextSet?.id && !runSet ? ' next' : '')} aria-pressed={s.done}
@@ -178,7 +178,7 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
               </div>
             )}
             <div className="ex-actions">
-              <button className="btn sm" onClick={() => setEditing(editing === pid ? null : pid)}>Ciężar i serie</button>
+              <button className="btn sm" onClick={() => setEditing(editing === pid ? null : pid)}>Ciężar, serie i przerwa</button>
               {doneN < arr.length && <button className="btn sm" onClick={() => setPicking({ replace: pid })}>Zamień</button>}
               {!wide && <button className="btn sm" onClick={() => nav('exercise/' + arr[0].exerciseId + (pi ? '/' + pid : ''))}>Szczegóły</button>}
             </div>
@@ -201,7 +201,7 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
         <span className="strong">Notatka do treningu</span>
         <NoteField value={w.note ?? ''} placeholder="Jak poszło, samopoczucie, sen…" onSave={(v) => db.workouts.update(w.id, { note: v })} open />
       </div>
-      {help && <p className="note">Dotknij serii, aby ją odhaczyć: stoper przerwy włączy się sam. Serie na czas (▶) odliczają czas: dotknij, aby zacząć, i jeszcze raz, aby skończyć wcześniej. Po ostatniej serii zapytam, jak poszło ćwiczenie. „Ciężar i serie” zmienia ciężar, powtórzenia i liczbę serii. „Zamień” podmienia ćwiczenie tylko w tym treningu, plan zostaje bez zmian.</p>}
+      {help && <p className="note">Dotknij serii, aby ją odhaczyć: stoper przerwy włączy się sam. Serie na czas (▶) odliczają czas: dotknij, aby zacząć, i jeszcze raz, aby skończyć wcześniej. Po ostatniej serii zapytam, jak poszło ćwiczenie. „Ciężar, serie i przerwa” zmienia ciężar, powtórzenia, liczbę serii i czas przerwy. „Zamień” podmienia ćwiczenie tylko w tym treningu, plan zostaje bez zmian.</p>}
     </div>
   );
 
@@ -249,7 +249,15 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
   );
 }
 
-function SetEditor({ sets, bw, onClose }: { sets: WorkoutSet[]; bw: boolean; onClose: () => void }) {
+function SetEditor({ sets, bw, w, planItemId, rest, onClose }: { sets: WorkoutSet[]; bw: boolean; w: Workout; planItemId?: number; rest: number; onClose: () => void }) {
+  const [restSec, setRestSec] = useState(rest);
+  const [toPlan, setToPlan] = useState(true);
+  // przerwa zapisuje się od razu: w tym treningu, a jeśli zaznaczone, także w planie (kolejne treningi)
+  const saveRest = async (v: number, plan = toPlan) => {
+    setRestSec(v);
+    await db.workouts.update(w.id, { rest: { ...(w.rest ?? {}), [sets[0].planItemId]: v } });
+    if (plan && planItemId != null) await db.planItems.update(planItemId, { restSec: v });
+  };
   const open = sets.filter((s) => !s.done);
   const ref = open[0] ?? sets[sets.length - 1];
   const [weight, setWeight] = useState(num(ref.weight));
@@ -287,6 +295,16 @@ function SetEditor({ sets, bw, onClose }: { sets: WorkoutSet[]; bw: boolean; onC
           <button aria-label={timed ? 'Dłużej' : 'Więcej powtórzeń'} onClick={() => setReps(reps + st)}>+</button>
         </div>
       </div>
+      <div className="field">
+        <span className="label">Przerwa</span>
+        <RestStepper small value={restSec} onChange={(v) => saveRest(v)} />
+      </div>
+      {planItemId != null && (
+        <label className="row gap-s small full">
+          <input type="checkbox" checked={toPlan} onChange={(e) => { setToPlan(e.target.checked); if (e.target.checked) saveRest(restSec, true); }} />
+          <span>Zapisz przerwę też w planie (kolejne treningi)</span>
+        </label>
+      )}
       <div className="row gap wrap full">
         <button className="btn primary sm" onClick={() => apply(true)}>Zmień niezrobione serie</button>
         <button className="btn sm" onClick={() => apply(false)}>Zmień wszystkie</button>
