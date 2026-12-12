@@ -523,13 +523,15 @@ export function buildReport(data: AllData, p: Period): Report {
 
 // ---------- listy okresów (przegląd) ----------
 
-export interface PeriodRow { p: Period; t: Totals; records: number; weight?: number }
+export interface PeriodRow { p: Period; t: Totals; records: number; weight?: number; empty: boolean }
 function rowFor(data: AllData, p: Period): PeriodRow {
   const ix = indexOf(data);
   const t = totals(data, p.from, p.to);
   const a1 = avgWeight(data.measurements, p.to > todayStr() ? todayStr() : p.to), a0 = avgWeight(data.measurements, addDays(p.from, -1));
   const has = data.measurements.some((m) => m.values.waga != null && m.date >= p.from && m.date <= p.to);
-  return { p, t, records: ix.records.filter((r) => inDays(r.ev.e.date, p.from, p.to)).length, weight: has && a1 != null && a0 != null ? a1 - a0 : undefined };
+  const records = ix.records.filter((r) => inDays(r.ev.e.date, p.from, p.to)).length;
+  // okres bez treningów, rekordów i pomiarów nie ma raportu do pokazania (poza bieżącym)
+  return { p, t, records, weight: has && a1 != null && a0 != null ? a1 - a0 : undefined, empty: !t.workouts.length && !records && !has && !p.open };
 }
 export function listWeeks(data: AllData, limit = 0): PeriodRow[] {
   const first = indexOf(data).firstDay;
@@ -537,7 +539,7 @@ export function listWeeks(data: AllData, limit = 0): PeriodRow[] {
   const out: PeriodRow[] = [];
   let m = mondayOf(todayStr());
   const stop = mondayOf(first);
-  while (m >= stop && (!limit || out.length < limit)) { out.push(rowFor(data, weekPeriod(m))); m = addDays(m, -7); }
+  while (m >= stop && (!limit || out.length < limit)) { const r = rowFor(data, weekPeriod(m)); if (!r.empty) out.push(r); m = addDays(m, -7); }
   return out;
 }
 export function listMonths(data: AllData, limit = 0): PeriodRow[] {
@@ -546,7 +548,8 @@ export function listMonths(data: AllData, limit = 0): PeriodRow[] {
   const out: PeriodRow[] = [];
   const d = toDate(todayStr().slice(0, 7) + '-01');
   while (d.getFullYear() + '-' + pad(d.getMonth() + 1) >= first.slice(0, 7) && (!limit || out.length < limit)) {
-    out.push(rowFor(data, monthPeriod(d.getFullYear() + '-' + pad(d.getMonth() + 1))));
+    const r = rowFor(data, monthPeriod(d.getFullYear() + '-' + pad(d.getMonth() + 1)));
+    if (!r.empty) out.push(r);
     d.setMonth(d.getMonth() - 1);
   }
   return out;
@@ -555,7 +558,7 @@ export function listYears(data: AllData): PeriodRow[] {
   const first = indexOf(data).firstDay;
   if (!first) return [];
   const out: PeriodRow[] = [];
-  for (let y = Number(todayStr().slice(0, 4)); y >= Number(first.slice(0, 4)); y--) out.push(rowFor(data, yearPeriod(y)));
+  for (let y = Number(todayStr().slice(0, 4)); y >= Number(first.slice(0, 4)); y--) { const r = rowFor(data, yearPeriod(y)); if (!r.empty) out.push(r); }
   return out;
 }
 export const periodSub = (r: PeriodRow) => {

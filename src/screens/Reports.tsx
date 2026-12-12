@@ -73,7 +73,7 @@ function Hub({ data }: { data: AllData }) {
         <button key={r.p.path} className="list-row" onClick={() => nav(r.p.path)}>
           <span className="col grow">
             <span className="strong">{r.p.label}{r.p.open && <span className="tag-open">trwa</span>}</span>
-            <span className="muted small">{r.t.workouts.length || r.records ? periodSub(r) : 'bez treningów'}</span>
+            <span className="muted small">{r.t.workouts.length || r.records ? periodSub(r) : 'bez treningów, tylko pomiary'}</span>
           </span>
           {r.weight != null && Math.abs(r.weight) >= 0.05 && <span className="muted small nowrap">{signed(r.weight)} kg</span>}
           <span className="muted"><Icon d={ICONS.chevron} size={16} /></span>

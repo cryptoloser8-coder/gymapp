@@ -383,7 +383,7 @@ select.input option, select.input optgroup { background: var(--card); color: var
   .today-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 20px; align-items: start; }
   .today-side { display: flex; flex-direction: column; gap: 16px; }
   .week-card { order: 0; }
-  .app.wide .page.today { max-width: 1500px; }
+  .app.wide .page.today { max-width: none; }
 }
 
 /* ---- Plan ---- */
@@ -643,8 +643,8 @@ button.bk-col:hover .bk-bar { filter: brightness(1.15); }
 .card-grid { display: flex; flex-direction: column; gap: 16px; }
 @media (min-width: 900px) {
   .app.wide .main { margin: 0; max-width: none; }
-  .app.wide .page { max-width: 880px; }
-  .app.wide .page.page-wide { max-width: 1560px; }
+  .app.wide .page { max-width: 960px; }
+  .app.wide .page.page-wide { max-width: none; }
   .app.wide .sticky-foot .btn.block { max-width: 420px; }
   .app.wide .grid-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
   .app.wide .grid-list .list-row { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
@@ -664,4 +664,10 @@ button.bk-col:hover .bk-bar { filter: brightness(1.15); }
 }
 @media (min-width: 900px) {
   .app.wide .page.page-wide > .two, .app.wide .page.page-wide > .field, .app.wide .page.page-wide > .note, .app.wide .page.page-wide > .search { max-width: 880px; }
+}
+
+/* ---- bardzo szerokie ekrany ---- */
+@media (min-width: 1900px) {
+  .rep-grid { columns: 3; }
+  .app.wide .ex-body.two-col { grid-template-columns: minmax(0, 1.6fr) minmax(420px, 1fr); }
 }
