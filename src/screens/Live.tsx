@@ -160,8 +160,16 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
               </button>
             </div>
             {pi?.note && <div className="ex-note">Notatka: {pi.note}</div>}
-            {editing === pid && <SetEditor sets={arr} bw={bw || arr[0].unit === 'time'} w={w} planItemId={pi?.id} rest={w.rest?.[pid] ?? pi?.restSec ?? defaultRest()} onClose={() => setEditing(null)} />}
+            {pi?.warmup && <div className="ex-note">Rozgrzewka: {pi.warmup}</div>}
+            {editing === pid && <SetEditor sets={arr} bw={bw || arr[0].unit === 'time'} w={w} planItemId={pi?.id} rest={w.rest?.[pid] ?? pi?.restSec ?? defaultRest()} warmup={pi?.warmup ?? ''} onClose={() => setEditing(null)} />}
             <div className="sets-row">
+              {pi?.warmup && (
+                <button className={'set-btn warm' + (w.warmDone?.[pid] ? ' on' : '')} aria-pressed={!!w.warmDone?.[pid]}
+                  aria-label={'Rozgrzewka' + (w.warmDone?.[pid] ? ', zrobiona' : '')} onClick={() => db.workouts.update(w.id, { warmDone: { ...(w.warmDone ?? {}), [pid]: !w.warmDone?.[pid] } })}>
+                  <span className="tiny">Rozgrzewka{w.warmDone?.[pid] ? ' ✓' : ''}</span>
+                  <span className="strong">R</span>
+                </button>
+              )}
               {arr.map((s) => (
                 <button key={s.id} className={'set-btn' + (s.done ? ' on' : '') + (runSet?.id === s.id ? ' running' : '') + (s.id === nextSet?.id && !runSet ? ' next' : '')} aria-pressed={s.done}
                   aria-label={'Seria ' + (s.idx + 1) + (s.done ? ', zrobiona' : runSet?.id === s.id ? ', trwa, dotknij aby zakończyć' : s.unit === 'time' ? ', dotknij aby odliczać' : '')} onClick={() => tapSet(s)}>
@@ -201,7 +209,7 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
         <span className="strong">Notatka do treningu</span>
         <NoteField value={w.note ?? ''} placeholder="Jak poszło, samopoczucie, sen…" onSave={(v) => db.workouts.update(w.id, { note: v })} open />
       </div>
-      {help && <p className="note">Dotknij serii, aby ją odhaczyć: stoper przerwy włączy się sam. Serie na czas (▶) odliczają czas: dotknij, aby zacząć, i jeszcze raz, aby skończyć wcześniej. Po ostatniej serii zapytam, jak poszło ćwiczenie. „Ciężar, serie i przerwa” zmienia ciężar, powtórzenia, liczbę serii i czas przerwy. „Zamień” podmienia ćwiczenie tylko w tym treningu, plan zostaje bez zmian.</p>}
+      {help && <p className="note">Dotknij serii, aby ją odhaczyć: stoper przerwy włączy się sam. Serie na czas (▶) odliczają czas: dotknij, aby zacząć, i jeszcze raz, aby skończyć wcześniej. Po ostatniej serii zapytam, jak poszło ćwiczenie. „Rozgrzewka” (jeśli ćwiczenie ma ją w planie) odhaczasz osobno: nie liczy się do serii ani rekordów. „Ciężar, serie i przerwa” zmienia ciężar, powtórzenia, liczbę serii, czas przerwy i opis rozgrzewki. „Zamień” podmienia ćwiczenie tylko w tym treningu, plan zostaje bez zmian.</p>}
     </div>
   );
 
@@ -249,7 +257,10 @@ export default function Live({ data, workoutId, wide }: { data: AllData; workout
   );
 }
 
-function SetEditor({ sets, bw, w, planItemId, rest, onClose }: { sets: WorkoutSet[]; bw: boolean; w: Workout; planItemId?: number; rest: number; onClose: () => void }) {
+function SetEditor({ sets, bw, w, planItemId, rest, warmup, onClose }: { sets: WorkoutSet[]; bw: boolean; w: Workout; planItemId?: number; rest: number; warmup: string; onClose: () => void }) {
+  const [warm, setWarm] = useState(warmup);
+  // opis rozgrzewki należy do planu: zapis po wyjściu z pola
+  const saveWarm = () => { if (planItemId != null && warm.trim() !== warmup) db.planItems.update(planItemId, { warmup: warm.trim() || undefined }); };
   const [restSec, setRestSec] = useState(rest);
   const [toPlan, setToPlan] = useState(true);
   // przerwa zapisuje się od razu: w tym treningu, a jeśli zaznaczone, także w planie (kolejne treningi)
@@ -303,6 +314,12 @@ function SetEditor({ sets, bw, w, planItemId, rest, onClose }: { sets: WorkoutSe
         <label className="row gap-s small full">
           <input type="checkbox" checked={toPlan} onChange={(e) => { setToPlan(e.target.checked); if (e.target.checked) saveRest(restSec, true); }} />
           <span>Zapisz przerwę też w planie (kolejne treningi)</span>
+        </label>
+      )}
+      {planItemId != null && (
+        <label className="field full">
+          <span className="label">Rozgrzewka (zapisuje się w planie)</span>
+          <textarea className="input textarea" rows={2} value={warm} placeholder="np. 20 kg × 10, 40 kg × 5, 50 kg × 3" onChange={(e) => setWarm(e.target.value)} onBlur={saveWarm} />
         </label>
       )}
       <div className="row gap wrap full">

@@ -62,6 +62,7 @@ export interface DraftItem {
   repsMax?: number;
   startReps?: number;
   note?: string;
+  warmup?: string;
   unit?: SetUnit;
 }
 
@@ -79,7 +80,7 @@ export async function savePlan(planId: number | null, cycleId: number, name: str
     await db.planItems.bulkDelete(existing.filter((e) => !keep.has(e.id)).map((e) => e.id));
     let order = 0;
     for (const it of items) {
-      const row = { planId: id, exerciseId: it.exerciseId, order: order++, sets: it.sets, reps: it.reps, baseWeight: it.baseWeight, step: it.step, freq: it.freq, restSec: it.restSec, startDate: it.startDate, mode: it.mode ?? 'weight', repStep: it.repStep ?? 1, repsMax: it.repsMax, startReps: it.startReps, note: it.note ?? '', unit: it.unit ?? 'reps' };
+      const row = { planId: id, exerciseId: it.exerciseId, order: order++, sets: it.sets, reps: it.reps, baseWeight: it.baseWeight, step: it.step, freq: it.freq, restSec: it.restSec, startDate: it.startDate, mode: it.mode ?? 'weight', repStep: it.repStep ?? 1, repsMax: it.repsMax, startReps: it.startReps, note: it.note ?? '', warmup: it.warmup?.trim() || undefined, unit: it.unit ?? 'reps' };
       if (it.id) await db.planItems.update(it.id, row);
       else await db.planItems.add(row as PlanItem);
     }

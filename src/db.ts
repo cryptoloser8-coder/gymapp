@@ -63,6 +63,7 @@ export interface PlanItem {
   repsMax?: number; // górna granica powtórzeń (tryb double)
   startReps?: number; // powtórzenia na start (np. po skopiowaniu cyklu)
   note?: string; // stała notatka do ćwiczenia w tym planie
+  warmup?: string; // opis rozgrzewki (pusty = bez rozgrzewki); na treningu jedna pozycja przed seriami, nie liczy się do serii/tonażu/rekordów
   unit?: SetUnit; // 'time': pola reps/repsMax/repStep/startReps są w sekundach
 }
 
@@ -106,6 +107,7 @@ export interface Workout {
   note?: string; // notatka do całego treningu
   exResults?: Record<number, ExerciseResult>; // podsumowanie ćwiczeń w tym treningu (klucz: planItemId)
   exNotes?: Record<number, string>; // stare notatki (wersja 2), przeniesione do exResults
+  warmDone?: Record<number, boolean>; // rozgrzewka odhaczona w tym treningu (klucz: planItemId)
   rest?: Record<number, number>; // przerwa zmieniona w trakcie tego treningu (klucz: planItemId, sekundy)
 }
 

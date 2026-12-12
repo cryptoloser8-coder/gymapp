@@ -671,3 +671,7 @@ button.bk-col:hover .bk-bar { filter: brightness(1.15); }
   .rep-grid { columns: 3; }
   .app.wide .ex-body.two-col { grid-template-columns: minmax(0, 1.6fr) minmax(420px, 1fr); }
 }
+
+/* rozgrzewka: jedna pozycja przed seriami (nie jest serią) */
+.set-btn.warm { flex: 0 0 auto; min-width: 92px; border-style: dashed; }
+.set-btn.warm.on { border-style: solid; background: var(--card2); color: var(--accent); border-color: var(--accent); }

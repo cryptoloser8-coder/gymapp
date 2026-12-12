@@ -9,7 +9,7 @@ import { Chip, Icon, ICONS, Menu, NumChoice, RestStepper, Stepper, TopBar } from
 import { ExerciseList } from './Library';
 
 type Mode = { m: 'list' } | { m: 'pick' } | { m: 'item'; idx: number | null; draft: ItemForm };
-interface ItemForm { exerciseId: number; sets: number; reps: number; weight: string; step: number; freq: Freq; restSec: number; mode: ProgMode; repStep: number; repsMax: number; note: string; unit: SetUnit; }
+interface ItemForm { exerciseId: number; sets: number; reps: number; weight: string; step: number; freq: Freq; restSec: number; mode: ProgMode; repStep: number; repsMax: number; note: string; warmup: string; unit: SetUnit; }
 
 export default function Editor({ data, planId, cycleId: cycleIn }: { data: AllData; planId: number | null; cycleId?: number }) {
   const plan = planId != null ? data.plans.find((p) => p.id === planId) : undefined;
@@ -49,8 +49,8 @@ export default function Editor({ data, planId, cycleId: cycleIn }: { data: AllDa
   if (mode.m === 'pick') {
     return <ExerciseList data={data} title="Dodaj do planu" inPlan={new Set(items.map((i) => i.exerciseId))} onBack={() => setMode({ m: 'list' })}
       onPick={(e: Exercise) => setMode({ m: 'item', idx: null, draft: e.timed
-        ? { exerciseId: e.id, sets: 3, reps: 30, weight: '', step: 0, freq: 'week', restSec: defaultRest(), mode: 'reps', repStep: 5, repsMax: 60, note: '', unit: 'time' }
-        : { exerciseId: e.id, sets: 3, reps: 10, weight: '', step: 2.5, freq: 'week', restSec: defaultRest(), mode: 'weight', repStep: 1, repsMax: 12, note: '', unit: 'reps' } })} />;
+        ? { exerciseId: e.id, sets: 3, reps: 30, weight: '', step: 0, freq: 'week', restSec: defaultRest(), mode: 'reps', repStep: 5, repsMax: 60, note: '', warmup: '', unit: 'time' }
+        : { exerciseId: e.id, sets: 3, reps: 10, weight: '', step: 2.5, freq: 'week', restSec: defaultRest(), mode: 'weight', repStep: 1, repsMax: 12, note: '', warmup: '', unit: 'reps' } })} />;
   }
 
   if (mode.m === 'item') {
@@ -62,7 +62,7 @@ export default function Editor({ data, planId, cycleId: cycleIn }: { data: AllDa
       onBack={() => setMode({ m: mode.idx === null ? 'pick' : 'list' })}
       onSave={(f) => {
         const prev = mode.idx === null ? null : items[mode.idx];
-        const it: DraftItem = { id: prev?.id, exerciseId: f.exerciseId, sets: f.sets, reps: f.reps, baseWeight: parseNum(f.weight) || 0, step: f.step, freq: f.freq, restSec: f.restSec, startDate: prev?.startDate ?? todayStr(), mode: f.mode, repStep: f.repStep, repsMax: f.mode === 'double' ? Math.max(f.repsMax, f.reps) : undefined, startReps: prev?.unit === f.unit ? prev?.startReps : undefined, note: f.note.trim(), unit: f.unit };
+        const it: DraftItem = { id: prev?.id, exerciseId: f.exerciseId, sets: f.sets, reps: f.reps, baseWeight: parseNum(f.weight) || 0, step: f.step, freq: f.freq, restSec: f.restSec, startDate: prev?.startDate ?? todayStr(), mode: f.mode, repStep: f.repStep, repsMax: f.mode === 'double' ? Math.max(f.repsMax, f.reps) : undefined, startReps: prev?.unit === f.unit ? prev?.startReps : undefined, note: f.note.trim(), warmup: f.warmup.trim() || undefined, unit: f.unit };
         const n = items.slice();
         if (mode.idx === null) n.push(it); else n[mode.idx] = it;
         setItems(n); setMode({ m: 'list' });
@@ -96,7 +96,7 @@ export default function Editor({ data, planId, cycleId: cycleIn }: { data: AllDa
         {items.map((c, i) => {
           const e = data.exMap.get(c.exerciseId);
           const bw = isBw(e) || c.unit === 'time';
-          const edit = () => setMode({ m: 'item', idx: i, draft: { exerciseId: c.exerciseId, sets: c.sets, reps: c.reps, weight: num(c.baseWeight), step: c.step, freq: c.freq, restSec: c.restSec, mode: c.mode ?? 'weight', repStep: c.repStep ?? 1, repsMax: c.repsMax ?? c.reps + 2, note: c.note ?? '', unit: c.unit ?? 'reps' } });
+          const edit = () => setMode({ m: 'item', idx: i, draft: { exerciseId: c.exerciseId, sets: c.sets, reps: c.reps, weight: num(c.baseWeight), step: c.step, freq: c.freq, restSec: c.restSec, mode: c.mode ?? 'weight', repStep: c.repStep ?? 1, repsMax: c.repsMax ?? c.reps + 2, note: c.note ?? '', warmup: c.warmup ?? '', unit: c.unit ?? 'reps' } });
           return (
             <div className={'list-row ed-row' + (dragging === i ? ' dragging' : '')} key={c.id ?? 'n' + c.exerciseId} ref={(el) => { rows.current[i] = el; }}>
               <button className="grip" aria-label={'Przeciągnij, aby przenieść: ' + e?.name}
@@ -109,6 +109,7 @@ export default function Editor({ data, planId, cycleId: cycleIn }: { data: AllDa
                   <span className="tag accent">{ruleShort(c)}</span>
                   <span className="tag muted">{fmtSec(c.restSec)}</span>
                 </span>
+                {c.warmup && <span className="muted small">Rozgrzewka: {c.warmup}</span>}
                 {c.note && <span className="muted small">Notatka: {c.note}</span>}
               </button>
               <Menu label={'Więcej: ' + e?.name} vertical small items={[
@@ -203,6 +204,11 @@ function PlanItemForm({ data, ctx, form, isNew, current, onBack, onSave }: {
       <label className="field">
         <span className="label">Notatka do ćwiczenia (widoczna na treningu)</span>
         <textarea className="input textarea" rows={2} value={f.note} placeholder="np. siedzenie na 4, uchwyt szeroki" onChange={(ev) => set({ note: ev.target.value })} />
+      </label>
+      <label className="field">
+        <span className="label">Rozgrzewka (opcjonalnie)</span>
+        <textarea className="input textarea" rows={2} value={f.warmup} placeholder="np. 20 kg × 10, 40 kg × 5, 50 kg × 3" onChange={(ev) => set({ warmup: ev.target.value })} />
+        <span className="note">Na treningu pojawi się jako jedna pozycja „Rozgrzewka” przed seriami. Nie liczy się do serii, objętości, progresji ani rekordów.</span>
       </label>
       <div className="card pad col">
         <span className="kicker muted">PODGLĄD PLANU</span>

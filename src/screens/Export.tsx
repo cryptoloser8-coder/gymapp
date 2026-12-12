@@ -28,12 +28,12 @@ export default function Export({ data }: { data: AllData }) {
   };
   /** CSV pobierane pojedynczo (telefon zwykle przepuszcza tylko jedno pobieranie naraz). */
   const csvSets = () => {
-    const rows: unknown[][] = [['data', 'cykl', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia_lub_sekundy', 'cel', 'jednostka', 'zrobiona', 'wynik_ćwiczenia', 'notatka_ćwiczenia', 'notatka_treningu']];
+    const rows: unknown[][] = [['data', 'cykl', 'trening', 'ćwiczenie', 'seria', 'ciężar_kg', 'powtórzenia_lub_sekundy', 'cel', 'jednostka', 'zrobiona', 'wynik_ćwiczenia', 'notatka_ćwiczenia', 'notatka_treningu', 'rozgrzewka']];
     const sorted = data.sets.filter((s) => data.wMap.get(s.workoutId)?.endedAt)
       .sort((a, b) => data.wMap.get(a.workoutId)!.startedAt.localeCompare(data.wMap.get(b.workoutId)!.startedAt) || a.workoutId - b.workoutId || a.planItemId - b.planItemId || a.idx - b.idx);
     sorted.forEach((s) => {
       const w = data.wMap.get(s.workoutId)!;
-      rows.push([w.startedAt.slice(0, 10), data.cycles.find((c) => c.id === w.cycleId)?.name ?? '', w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.unit === 'time' ? 's' : 'powt', s.done ? 'tak' : 'nie', s.idx === 0 ? resultTxt(w.exResults?.[s.planItemId], false) : '', s.idx === 0 ? w.exResults?.[s.planItemId]?.note ?? '' : '', s.idx === 0 ? w.note ?? '' : '']);
+      rows.push([w.startedAt.slice(0, 10), data.cycles.find((c) => c.id === w.cycleId)?.name ?? '', w.name, data.exMap.get(s.exerciseId)?.name, s.idx + 1, num(s.weight), s.reps, s.targetReps, s.unit === 'time' ? 's' : 'powt', s.done ? 'tak' : 'nie', s.idx === 0 ? resultTxt(w.exResults?.[s.planItemId], false) : '', s.idx === 0 ? w.exResults?.[s.planItemId]?.note ?? '' : '', s.idx === 0 ? w.note ?? '' : '', s.idx === 0 && w.warmDone?.[s.planItemId] ? 'tak' : '']);
     });
     download('silownia-serie-' + stamp + '.csv', csv(rows), 'text/csv');
   };

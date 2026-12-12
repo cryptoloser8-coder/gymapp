@@ -627,7 +627,7 @@ export function reportText(data: AllData, r: Report, o: TextOpts = {}): string {
         data.planItems.filter((i) => i.planId === p.id).forEach((i) => {
           const e = data.exMap.get(i.exerciseId);
           const tg = target(i, sessionsFor(i.id, data.sets, data.wMap));
-          L.push('- ' + (e?.main ? '★ ' : '') + e?.name + ': ' + i.sets + '×' + fmtAmt(tg.reps, i.unit) + ' @ ' + fmtW(tg.weight, isBw(e) || i.unit === 'time') + ' (start ' + fmtW(i.baseWeight, isBw(e)) + ', ' + ruleTxt(i) + ', przerwa ' + i.restSec + ' s)' + (i.note ? '. Notatka: ' + i.note : ''));
+          L.push('- ' + (e?.main ? '★ ' : '') + e?.name + ': ' + i.sets + '×' + fmtAmt(tg.reps, i.unit) + ' @ ' + fmtW(tg.weight, isBw(e) || i.unit === 'time') + ' (start ' + fmtW(i.baseWeight, isBw(e)) + ', ' + ruleTxt(i) + ', przerwa ' + i.restSec + ' s)' + (i.warmup ? '. Rozgrzewka: ' + i.warmup : '') + (i.note ? '. Notatka: ' + i.note : ''));
         });
       });
     }

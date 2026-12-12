@@ -85,6 +85,7 @@ export default function PlanScreen({ data, wide }: { data: AllData; wide?: boole
                           <span className="tag accent">{ruleShort(pi)}</span>
                           <span className="tag muted">{fmtSec(pi.restSec)}</span>
                         </span>
+                        {pi.warmup && <span className="muted small">Rozgrzewka: {pi.warmup}</span>}
                         {pi.note && <span className="muted small">Notatka: {pi.note}</span>}
                       </button>
                     );

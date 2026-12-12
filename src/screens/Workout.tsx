@@ -41,6 +41,7 @@ export default function WorkoutView({ data, workoutId }: { data: AllData; workou
             <button key={arr[0].planItemId} className="list-row" onClick={() => nav('exercise/' + arr[0].exerciseId + '/' + arr[0].planItemId)}>
               <span className="col grow">
                 <span className="strong">{e?.name}{newRecordsIn(w.id, arr[0].exerciseId, effortsFor(arr[0].exerciseId, data.sets, data.wMap, data.prs)) && <span className="pr-badge">REKORD</span>}</span>
+                {w.warmDone?.[arr[0].planItemId] && <span className="muted small">Rozgrzewka ✓</span>}
                 {w.exResults?.[arr[0].planItemId] && <span className={'small ' + (w.exResults[arr[0].planItemId].full === false ? 'warn' : '')}>{resultTxt(w.exResults[arr[0].planItemId])}</span>}
                 <span className="muted small">{arr.map((s) => (s.done ? '' : '✗ ') + (s.unit === 'time' ? (s.weight ? '+' + num(s.weight) + ' kg ' : '') + fmtSec(s.reps) : (isBw(e) && !s.weight ? 'MC' : fmtW(s.weight, isBw(e)).replace(' kg', '')) + '×' + s.reps)).join(' · ')}</span>
               </span>
